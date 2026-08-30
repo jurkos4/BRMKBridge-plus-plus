@@ -1,0 +1,79 @@
+﻿# Збірка плагіна BRMKBridge і встановлення в модкіт.
+#
+# Три кроки, кожен з яких колись зламався і тому робиться явно:
+#   1. UBT збирає плагін у дереві рушія на E: (у модкіті компілятора нема).
+#   2. Перелінковка проти імпортних бібліотек, зроблених із DLL модкіта -
+#      інакше в таблиці імпорту лишиться UE4Editor-Core.dll, якого там нема.
+#   3. Копіювання DLL і .modules з BuildId "1.0" у модкіт.
+#
+# Редактор мусить бути закритий: він тримає DLL плагіна.
+
+$ErrorActionPreference = 'Stop'
+
+$SRC     = 'C:\BRMK\BrickRigs\Plugins\BRMKBridge'
+$ENGPLUG = 'E:\UE_4.27_src\Engine\Plugins\BRMKBridge'
+$MSVC    = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.29.30133\bin\Hostx64\x64'
+$IMPLIB  = 'E:\brmk_implib'
+$OUTDIR  = 'E:\brmk_out'
+$DEST    = "$SRC\Binaries\Win64"
+
+if (Get-Process -Name BrickRigsModKitSteam -ErrorAction SilentlyContinue) {
+    throw 'Редактор запущений - він тримає DLL. Спершу закрий його.'
+}
+
+Write-Output '=== 1. синхронізую сирці в дерево рушія ==='
+Remove-Item "$ENGPLUG\Source" -Recurse -Force -ErrorAction SilentlyContinue
+Copy-Item "$SRC\Source" "$ENGPLUG\Source" -Recurse -Force
+Copy-Item "$SRC\BRMKBridge.uplugin" "$ENGPLUG\BRMKBridge.uplugin" -Force
+
+Write-Output '=== 2. збірка ==='
+$log = 'E:\brmk_build.log'
+Remove-Item $log -Force -ErrorAction SilentlyContinue
+$env:UE_SDKS_ROOT = 'E:\AutoSDK'
+& cmd.exe /c "set UE_SDKS_ROOT=E:\AutoSDK && `"E:\UE_4.27_src\Engine\Build\BatchFiles\Build.bat`" UE4Editor Win64 Development -WaitMutex -FromMsBuild > `"$log`" 2>&1"
+$errs = (Select-String -Path $log -Pattern 'error C|error LNK' -ErrorAction SilentlyContinue | Measure-Object).Count
+if ($errs -gt 0) {
+    Write-Output "ПОМИЛКИ ЗБІРКИ: $errs"
+    Select-String -Path $log -Pattern 'error C|error LNK' | Select-Object -First 8 -ExpandProperty Line
+    throw 'збірка не пройшла'
+}
+Write-Output 'зібрано без помилок'
+
+Write-Output '=== 3. перелінковка під імена модкіта ==='
+$rsp = "$ENGPLUG\Intermediate\Build\Win64\UE4Editor\Development\BRMKBridge\UE4Editor-BRMKBridge.dll.response"
+$raw = [IO.File]::ReadAllBytes($rsp)
+$enc = if ($raw.Length -ge 2 -and (($raw[0] -eq 0xFF -and $raw[1] -eq 0xFE) -or ($raw[0] -eq 0xFE -and $raw[1] -eq 0xFF))) { [Text.Encoding]::Unicode } else { [Text.Encoding]::UTF8 }
+$text = $enc.GetString($raw)
+$text = [regex]::Replace($text, '"[^"]*[\\/]UE4Editor-([A-Za-z]+)\.lib"', { param($m) '"' + $IMPLIB + '\UE4Editor-' + $m.Groups[1].Value + '.lib"' })
+$base = "$OUTDIR\BrickRigsModKitSteam-BRMKBridge"
+$text = [regex]::Replace($text, '/OUT:"[^"]*"',    '/OUT:"'    + $base + '.dll"')
+$text = [regex]::Replace($text, '/IMPLIB:"[^"]*"', '/IMPLIB:"' + $base + '.lib"')
+$text = [regex]::Replace($text, '/PDB:"[^"]*"',    '/PDB:"'    + $base + '.pdb"')
+New-Item -ItemType Directory -Force -Path $OUTDIR | Out-Null
+[IO.File]::WriteAllText("$OUTDIR\relink.response", $text, [Text.UTF8Encoding]::new($false))
+
+# link потребує mt.exe з Windows SDK, а він не на PATH
+$mt = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter 'mt.exe' -ErrorAction SilentlyContinue |
+      Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1
+$env:PATH = $mt.DirectoryName + ';' + $env:PATH
+& "$MSVC\link.exe" "@$OUTDIR\relink.response" | Out-Null
+if (-not (Test-Path "$base.dll")) { throw 'перелінковка не дала DLL' }
+
+Write-Output '=== 4. встановлення в модкіт ==='
+New-Item -ItemType Directory -Force -Path $DEST | Out-Null
+Copy-Item "$base.dll" $DEST -Force
+Copy-Item "$base.pdb" $DEST -Force -ErrorAction SilentlyContinue
+@'
+{
+	"BuildId": "1.0",
+	"Modules":
+	{
+		"BRMKBridge": "BrickRigsModKitSteam-BRMKBridge.dll"
+	}
+}
+'@ | Set-Content "$DEST\BrickRigsModKitSteam.modules" -Encoding UTF8
+
+Write-Output '=== перевірка залежностей ==='
+& "$MSVC\dumpbin.exe" /imports "$DEST\BrickRigsModKitSteam-BRMKBridge.dll" 2>$null |
+    Select-String -Pattern '^\s{4}\S+\.dll' | ForEach-Object { '   ' + $_.Line.Trim() }
+Write-Output ('готово: {0:N0} КБ' -f ((Get-Item "$DEST\BrickRigsModKitSteam-BRMKBridge.dll").Length/1KB))

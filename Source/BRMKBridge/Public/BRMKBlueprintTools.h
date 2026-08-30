@@ -1,0 +1,77 @@
+// BRMK Bridge - Blueprint graph authoring exposed to Python.
+//
+// Why this exists: UE 4.27 Python exposes neither BlueprintEditorLibrary nor
+// KismetEditorUtilities, and on a UBlueprint object not a single authoring
+// property is readable (NewVariables, UbergraphPages, FunctionGraphs,
+// SimpleConstructionScript, GeneratedClass). Reflection is no substitute
+// either: since UE 4.16 UEdGraphPin stopped being a UObject, so pins cannot be
+// wired from any script layer. C++ is the only route.
+//
+// Everything here is a static UFUNCTION on a UBlueprintFunctionLibrary, which
+// is exactly the shape Python can call - the same shape EditorAssetLibrary and
+// friends use.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Kismet/BlueprintFunctionLibrary.h"
+#include "BRMKBlueprintTools.generated.h"
+
+class UBlueprint;
+class UEdGraph;
+
+UCLASS()
+class BRMKBRIDGE_API UBRMKBlueprintTools : public UBlueprintFunctionLibrary
+{
+	GENERATED_BODY()
+
+public:
+	/** Names of every graph in the blueprint: ubergraphs, functions, macros. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static TArray<FString> ListGraphs(UBlueprint* Blueprint);
+
+	/**
+	 * Pastes T3D node text into a graph, the same path the editor uses for
+	 * Ctrl+V. Returns how many nodes landed, or -1 if the graph was not found.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static int32 PasteNodes(UBlueprint* Blueprint, const FString& GraphName,
+		const FString& NodeText, bool bMarkModified = true);
+
+	/** Exports every node of a graph as T3D text - the Ctrl+C counterpart. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static FString CopyNodes(UBlueprint* Blueprint, const FString& GraphName);
+
+	/**
+	 * Adds a member variable. PinCategory is the usual Kismet category string:
+	 * "bool", "int", "float", "name", "string", "object", "struct".
+	 * SubCategoryObject is required for "object" and "struct".
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static bool AddVariable(UBlueprint* Blueprint, FName VariableName,
+		const FString& PinCategory, UObject* SubCategoryObject = nullptr,
+		const FString& DefaultValue = TEXT(""), bool bIsArray = false);
+
+	/** Removes a member variable by name. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static bool RemoveVariable(UBlueprint* Blueprint, FName VariableName);
+
+	/** Names of the blueprint's member variables. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static TArray<FString> ListVariables(UBlueprint* Blueprint);
+
+	/** Creates an empty function graph and returns its name, or empty on failure. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static FString AddFunctionGraph(UBlueprint* Blueprint, FName FunctionName);
+
+	/** Compiles the blueprint. Returns the number of errors reported. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static int32 CompileBlueprint(UBlueprint* Blueprint);
+
+	/** Marks the blueprint structurally modified, so the editor refreshes it. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static void MarkModified(UBlueprint* Blueprint);
+
+private:
+	static UEdGraph* FindGraph(UBlueprint* Blueprint, const FString& GraphName);
+};
