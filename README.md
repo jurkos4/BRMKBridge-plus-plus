@@ -72,18 +72,41 @@ Mirage: подія перекриття -> каст до `Character` -> комп
 `t.IdleWhenNotForeground` і `Slate.bAllowThrottling` у модкіті й так `0`
 (перевірено ехом cvar у журнал рушія), а `Slate.AllowThrottling` і
 `Slate.ThrottleRealtimeViewportsWhenNotForeground` узагалі не існують у 4.27 —
-це імена з UE5. Клас `EditorPerformanceSettings` не експонований у Python, тож
-зі скрипта його не виставити: або галочка в UI, або конфіг.
+це імена з UE5.
 
-Щоб налаштування пережило перезапуски, краще писати не в `Saved/Config`
-(редактор перезаписує його при виході), а в конфіг проєкту
-`BrickRigs/Config/DefaultEditorPerProjectUserSettings.ini`:
+**А от із Python виставити МОЖНА** — просто клас не лежить у просторі імен
+`unreal` (`hasattr(unreal, "EditorPerformanceSettings")` -> `False`), і через це
+легко вирішити, що його нема. Він дістається через `load_object` і діє з
+наступного кадру, без перезапуску й без крадіжки фокусу:
+
+```python
+cls = unreal.load_object(None, "/Script/UnrealEd.EditorPerformanceSettings")
+cdo = unreal.get_default_object(cls)
+cdo.set_editor_property("bThrottleCPUWhenNotForeground", False)   # ім'я C++, не snake_case
+```
+
+Щоб налаштування пережило перезапуски, є два місця, і обидва перевірені:
+
+* **галочка в UI** — вона пише в `<рушій>/Engine/Saved/Config/Windows/EditorSettings.ini`
+  (файл користувача, останній шар ієрархії, тому виграє в усіх);
+* **конфіг проєкту** `BrickRigs/Config/DefaultEditorSettings.ini` — саме
+  `DefaultEditorSettings`, а не `DefaultEditorPerProjectUserSettings`: у класу
+  `UEditorPerformanceSettings` `ClassConfigName = EditorSettings`, тож із
+  «PerProjectUserSettings» його ніхто ніколи не читає. Перевірено на сусідньому
+  класі з тим самим конфігом: `Engine/Config/BaseEditorSettings.ini` дає
+  `bSendUsageData=True`, `BrickRigs/Config/DefaultEditorSettings.ini` — `False`,
+  і живий CDO читає `False`, тобто шар проєкту працює.
 
 ```ini
+; BrickRigs/Config/DefaultEditorSettings.ini
 [/Script/UnrealEd.EditorPerformanceSettings]
 bThrottleCPUWhenNotForeground=False
 bMonitorEditorPerformance=False
 ```
+
+Порада на майбутнє: перш ніж вибирати файл, дізнайтеся `ClassConfigName` класу.
+Порада з форумів «пишіть в обидва файли, це ж безкоштовно» коштувала одного
+мертвого запису, який виглядав як робочий.
 
 **Межа, яку не обійти:** згорнуте вікно Windows не малює взагалі, тож ані
 знімка, ані каналу. Це не налаштовується — вікно має лишатися видимим, хай і
@@ -108,12 +131,28 @@ Python-API саме вашої збірки модкіта** з типами а�
 * вхід `Clamp` у графі матеріалу — це `""`, а не `"Input"`;
 * `MaterialExpressionVertexColor` не має виходу `RGB`, потрібна
   `MaterialExpressionComponentMask`;
-* `imported_material_slot_name` у `StaticMaterial` доступний ЛИШЕ в
-  конструкторі, після створення він read-only.
+* `imported_material_slot_name` у `StaticMaterial` **read-only повністю**: його
+  не можна ані читати атрибутом, ані передати в конструктор. Стаб показує це
+  одним рядком — `__init__(material_interface, material_slot_name,
+  uv_channel_data)` і позначка `[Read-Only]` у списку властивостей. Тобто при
+  перезбиранні `static_materials` це поле неминуче губиться, і на це треба
+  розраховувати, а не боротися;
+* `line_trace_single` повертає САМ `HitResult` (або `None`), а не пару
+  `(bool, HitResult)`. Полів-атрибутів у `HitResult` немає взагалі —
+  тільки `to_tuple()`, у порядку аргументів конструктора (5 — `impact_point`,
+  8 — `phys_mat`, 9 — `hit_actor`).
 
-Стаб так само чесно показує, чого в збірці **немає** — саме з нього видно, що
-`EditorPerformanceSettings` не експонований, і тому налаштування вище правиться
-конфігом, а не скриптом.
+Чого стаб НЕ покаже — так це поведінки. Найдорожчий приклад: виставити
+`body_setup.collision_trace_flag = CTF_USE_COMPLEX_AS_SIMPLE` і зберегти ассет
+**недостатньо**, бо трикутну сітку для фізики UE варить під час ЗБИРАННЯ меша.
+Прапорець читається назад, профіль `BlockAll`, `is_collision_enabled()` каже
+`True` — а промінь крізь меш проходить. Лікує тільки перезбирання, і з Python
+його запускає `EditorStaticMeshLibrary.set_lod_build_settings(mesh, 0, ті самі
+налаштування)`. Заміряно: 0 з 40 променів до, 38 з 40 після.
+
+Стаб так само чесно показує, чого в збірці **немає** — наприклад,
+`EditorPerformanceSettings` у просторі імен `unreal` відсутній (діставати через
+`load_object`, див. вище), а `break_hit_result` немає зовсім.
 
 Друга галочка поруч, `Enable Content Browser Integration`, додає лише пункти
 меню в Content Browser і на скриптування не впливає.
