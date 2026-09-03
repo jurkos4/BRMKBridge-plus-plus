@@ -37,6 +37,87 @@ Mirage: подія перекриття -> каст до `Character` -> комп
    навіть не сканується. Має бути `true`.
 3. Ознака успіху в лозі: `LogPluginManager: Mounting plugin BRMKBridge`.
 
+## Налаштування редактора, без яких скриптування ламається
+
+Плагін працює у зв'язці з живим Python усередині відкритого редактора (штатний
+канал **Python Remote Execution**, ним же користується `@runreal/unreal-mcp`).
+Два налаштування самого редактора впливають на це напряму.
+
+### ОБОВ'ЯЗКОВО: зняти «Use Less CPU when in Background»
+
+`Editor Preferences -> General -> Performance -> Use Less CPU when in Background`
+(у конфігу — `bThrottleCPUWhenNotForeground` у секції
+`[/Script/UnrealEd.EditorPerformanceSettings]`).
+
+**За замовчуванням воно `True`, і це ламає всю роботу зі скрипта, щойно ви
+перемкнетесь у інше вікно.** Редактор починає тікати в рази рідше, і разом із
+частотою кадрів помирає:
+
+* **канал Python Remote Execution** — вузол перестає відповідати на пошук;
+  заміряно: ping мовчав 45 секунд і 15 спроб, хоча процес живий і
+  `Responding = True`;
+* **черга знімків** — `AutomationLibrary.take_high_res_screenshot` лише СТАВИТЬ
+  запит, а розв'язують його наступні кадри. Кадрів немає — файл не з'являється
+  ніколи, і при цьому НІЯКОЇ помилки не буде: виклик повертає успіх.
+
+Заміряно до і після, при фокусі в іншому застосунку:
+
+| | `True` (дефолт) | `False` |
+|---|---|---|
+| знімків вдалося | 0 з 3 | **3 з 3** |
+| час на знімок | не виходив | 5 с |
+| відповідь каналу | тиша 45 с | 6 с |
+
+**Console-змінні тут не допоможуть, не витрачайте на них час.**
+`t.IdleWhenNotForeground` і `Slate.bAllowThrottling` у модкіті й так `0`
+(перевірено ехом cvar у журнал рушія), а `Slate.AllowThrottling` і
+`Slate.ThrottleRealtimeViewportsWhenNotForeground` узагалі не існують у 4.27 —
+це імена з UE5. Клас `EditorPerformanceSettings` не експонований у Python, тож
+зі скрипта його не виставити: або галочка в UI, або конфіг.
+
+Щоб налаштування пережило перезапуски, краще писати не в `Saved/Config`
+(редактор перезаписує його при виході), а в конфіг проєкту
+`BrickRigs/Config/DefaultEditorPerProjectUserSettings.ini`:
+
+```ini
+[/Script/UnrealEd.EditorPerformanceSettings]
+bThrottleCPUWhenNotForeground=False
+bMonitorEditorPerformance=False
+```
+
+**Межа, яку не обійти:** згорнуте вікно Windows не малює взагалі, тож ані
+знімка, ані каналу. Це не налаштовується — вікно має лишатися видимим, хай і
+неактивним. Якщо потрібна автоматизація і при згорнутому вікні, єдиний спосіб —
+розгортати його програмно через `ShowWindow(hwnd, SW_SHOWNOACTIVATE)`: вікно
+повертається на екран, але фокус у користувача не забирає.
+
+### РЕКОМЕНДОВАНО: увімкнути Python Developer Mode
+
+`Editor Preferences -> Plugins -> Python -> Developer Mode`
+(`bDeveloperMode` у `[/Script/PythonScriptPlugin.PythonScriptPluginUserSettings]`).
+
+Він генерує `BrickRigs/Intermediate/PythonStub/unreal.py` — **повний перелік
+Python-API саме вашої збірки модкіта** з типами аргументів і описами. У
+модкіті це ~15.7 МБ і ~275 тисяч рядків.
+
+Навіщо: API модкіта відрізняється від стокового UE, і кожна перевірка «а чи є
+така функція» коштує запуску або живого виклику. Зі стабом це `grep`. Реальні
+приклади, кожен з яких інакше коштував окремої проби:
+
+* тип бокса колізії зветься `KBoxElem`, а не `BoxElem` чи `KShapeElemBox`;
+* вхід `Clamp` у графі матеріалу — це `""`, а не `"Input"`;
+* `MaterialExpressionVertexColor` не має виходу `RGB`, потрібна
+  `MaterialExpressionComponentMask`;
+* `imported_material_slot_name` у `StaticMaterial` доступний ЛИШЕ в
+  конструкторі, після створення він read-only.
+
+Стаб так само чесно показує, чого в збірці **немає** — саме з нього видно, що
+`EditorPerformanceSettings` не експонований, і тому налаштування вище правиться
+конфігом, а не скриптом.
+
+Друга галочка поруч, `Enable Content Browser Integration`, додає лише пункти
+меню в Content Browser і на скриптування не впливає.
+
 ## Чому DLL зветься `BrickRigsModKitSteam-BRMKBridge.dll`
 
 Модкіт — це збірка Fluppisoft, і її модулі мають власний префікс замість
