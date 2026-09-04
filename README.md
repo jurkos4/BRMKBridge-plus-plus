@@ -38,6 +38,23 @@ P.describe_emitters(ps)                 # ["Name:BurstCount", ...]
 Спорожнити граф і вставити знову — єдиний шлях перегенерувати логіку, не
 зносячи ассет разом із тисячею екземплярів і шарнірами, що на них посилаються.
 
+```python
+S = unreal.BRMKSoundTools
+S.build_random_cue("/Mod/Sounds", "C_Name", [wave1, wave2], 0.9, 1.1, 0.6, 0.8)
+S.count_cue_waves(cue)                  # скільки WavePlayer'ів вийшло
+S.describe_cue(cue)                     # ["wave|pitchMin..Max|volMin..Max", ...]
+```
+
+`BRMKSoundTools` потрібен із тієї ж причини, що й частинки: граф `USoundCue`
+будується редакторним шаблоном `ConstructSoundNode`, у рефлексію він не
+потрапляє, тож із Python кʼю створюється порожнім. Збирається
+Modulator (розкид висоти/гучності) -> Random (без повторів підряд) ->
+WavePlayer на кожен семпл. **Пастка:** `ChildNodes` не можна міняти напряму —
+у вузла є ще й вхідні піни графа, і `LinkGraphNodesFromSoundNodes` падає
+ассертом `InputPins.Num() == ChildNodes.Num()` (SoundCueGraph.cpp:59), що
+кладе редактор. Дітей додає `InsertChildNode`, який створює і пін (а
+`USoundNodeRandom` тим самим викликом тримає у синхроні `Weights`).
+
 `BRMKParticleTools` існує, бо `UParticleSystem::Emitters` — protected
 UPROPERTY: з Python систему частинок можна лише спавнити, зібрати — ні.
 `build_burst_system` робить спрайтовий емітер на LOD 0 з модулями Required,
