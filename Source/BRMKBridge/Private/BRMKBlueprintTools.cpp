@@ -153,6 +153,30 @@ bool UBRMKBlueprintTools::AddVariable(UBlueprint* Blueprint, FName VariableName,
 	return true;
 }
 
+int32 UBRMKBlueprintTools::ClearGraph(UBlueprint* Blueprint, const FString& GraphName)
+{
+	UEdGraph* Graph = FindGraph(Blueprint, GraphName);
+	if (Graph == nullptr)
+	{
+		return -1;
+	}
+	// Copy: RemoveNode edits Graph->Nodes while we walk it.
+	TArray<UEdGraphNode*> Nodes = Graph->Nodes;
+	int32 Removed = 0;
+	for (UEdGraphNode* Node : Nodes)
+	{
+		if (Node == nullptr)
+		{
+			continue;
+		}
+		Node->BreakAllNodeLinks();
+		Graph->RemoveNode(Node);
+		++Removed;
+	}
+	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+	return Removed;
+}
+
 bool UBRMKBlueprintTools::RemoveVariable(UBlueprint* Blueprint, FName VariableName)
 {
 	if (Blueprint == nullptr || VariableName.IsNone())

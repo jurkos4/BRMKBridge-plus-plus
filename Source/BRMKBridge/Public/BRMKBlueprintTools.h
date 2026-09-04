@@ -52,6 +52,14 @@ public:
 		const FString& PinCategory, UObject* SubCategoryObject = nullptr,
 		const FString& DefaultValue = TEXT(""), bool bIsArray = false);
 
+	/**
+	 * Removes every node of a graph (Ctrl+A, Delete). Lets a blueprint that
+	 * already has level instances be regenerated in place: PasteNodes only
+	 * links what it pastes, so a graph must be emptied before a re-paste.
+	 * Returns the number of nodes removed, or -1 if the graph was not found.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static int32 ClearGraph(UBlueprint* Blueprint, const FString& GraphName);
 	/** Removes a member variable by name. */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
 	static bool RemoveVariable(UBlueprint* Blueprint, FName VariableName);

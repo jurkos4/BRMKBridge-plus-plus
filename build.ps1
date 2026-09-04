@@ -31,10 +31,10 @@ $log = 'E:\brmk_build.log'
 Remove-Item $log -Force -ErrorAction SilentlyContinue
 $env:UE_SDKS_ROOT = 'E:\AutoSDK'
 & cmd.exe /c "set UE_SDKS_ROOT=E:\AutoSDK && `"E:\UE_4.27_src\Engine\Build\BatchFiles\Build.bat`" UE4Editor Win64 Development -WaitMutex -FromMsBuild > `"$log`" 2>&1"
-$errs = (Select-String -Path $log -Pattern 'error C|error LNK' -ErrorAction SilentlyContinue | Measure-Object).Count
+$errs = (Select-String -Path $log -Pattern 'error C|error LNK|LogCompile: Error|: error' -ErrorAction SilentlyContinue | Measure-Object).Count
 if ($errs -gt 0) {
     Write-Output "ПОМИЛКИ ЗБІРКИ: $errs"
-    Select-String -Path $log -Pattern 'error C|error LNK' | Select-Object -First 8 -ExpandProperty Line
+    Select-String -Path $log -Pattern 'error C|error LNK|LogCompile: Error|: error' | Select-Object -First 8 -ExpandProperty Line
     throw 'збірка не пройшла'
 }
 Write-Output 'зібрано без помилок'

@@ -21,7 +21,30 @@ T.list_variables(bp)
 T.add_function_graph(bp, name)
 T.compile_blueprint(bp)                 # повертає кількість помилок
 T.mark_modified(bp)
+T.clear_graph(bp, "EventGraph")         # знести всі вузли графа; повертає їх кількість
+
+P = unreal.BRMKParticleTools
+spec = unreal.BRMKBurstEmitterSpec()    # name, material, count, life_min/max,
+                                        # size_min/max, speed_min/max, cone_half_angle,
+                                        # gravity, rotation_rate, grow_per_second,
+                                        # fade_fraction, drag, color, delay, velocity_aligned
+ps = P.build_burst_system("/Mod/Particles", "P_Name", [spec, ...])
+P.count_emitters(ps)                    # єдина перевірка з Python
+P.describe_emitters(ps)                 # ["Name:BurstCount", ...]
 ```
+
+`clear_graph` потрібен, коли блюпринт уже стоїть на рівні: `paste_nodes`
+лінкує тільки те, що вставляє, а другий вузол тієї ж події не компілюється.
+Спорожнити граф і вставити знову — єдиний шлях перегенерувати логіку, не
+зносячи ассет разом із тисячею екземплярів і шарнірами, що на них посилаються.
+
+`BRMKParticleTools` існує, бо `UParticleSystem::Emitters` — protected
+UPROPERTY: з Python систему частинок можна лише спавнити, зібрати — ні.
+`build_burst_system` робить спрайтовий емітер на LOD 0 з модулями Required,
+Spawn (один burst), Lifetime, Size, VelocityCone/Velocity,
+AccelerationConstant, AccelerationDrag, Rotation(+Rate), SizeMultiplyLife,
+ColorOverLife (альфа спадає в останній `fade_fraction` життя). Одиниці — uu,
+секунди, оберти/с переводяться з градусів/с усередині.
 
 `add_variable` створює змінну **редагованою на екземплярах** (знімає
 `CPF_DisableEditOnInstance`, який `AddMemberVariable` ставить за замовчуванням).
@@ -234,3 +257,11 @@ C++.** Мод пакується як контент, тож стороння DL
 Далі `build.ps1` робить усе: синхронізує сирці в дерево рушія, збирає,
 перелінковує під імена модкіта і встановлює. Редактор при цьому мусить бути
 закритий — він тримає DLL.
+
+- **UHT-помилки не є `error C…`.** Кожна `UPROPERTY` у структурі, видимій
+  редактору/Blueprint, у плагіні, що живе в дереві рушія, мусить мати
+  `Category = "..."` — інакше UnrealHeaderTool падає з
+  `LogCompile: Error: An explicit Category specifier is required`, збірка
+  зупиняється ще до компілятора, а стара DLL лишається на місці. `build.ps1`
+  тепер ловить і `LogCompile: Error`, і `: error`; раніше він на такому
+  рапортував «готово» зі старим файлом того ж розміру.
