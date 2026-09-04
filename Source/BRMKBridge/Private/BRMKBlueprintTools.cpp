@@ -142,8 +142,15 @@ bool UBRMKBlueprintTools::AddVariable(UBlueprint* Blueprint, FName VariableName,
 	{
 		UE_LOG(LogBRMKBridge, Warning, TEXT("AddVariable: '%s' rejected"),
 			*VariableName.ToString());
+		return false;
 	}
-	return bAdded;
+
+	// AddMemberVariable ставить CPF_DisableEditOnInstance, тобто змінна
+	// редагується лише в дефолтах класу. Для скриптів це марно: значення
+	// треба писати НА ЕКЗЕМПЛЯР (set_editor_property на акторі), а воно
+	// відповідало "cannot be edited on instances". Знімаємо прапорець одразу.
+	FBlueprintEditorUtils::SetBlueprintOnlyEditableFlag(Blueprint, VariableName, false);
+	return true;
 }
 
 bool UBRMKBlueprintTools::RemoveVariable(UBlueprint* Blueprint, FName VariableName)

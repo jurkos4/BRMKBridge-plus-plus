@@ -23,6 +23,13 @@ T.compile_blueprint(bp)                 # повертає кількість п
 T.mark_modified(bp)
 ```
 
+`add_variable` створює змінну **редагованою на екземплярах** (знімає
+`CPF_DisableEditOnInstance`, який `AddMemberVariable` ставить за замовчуванням).
+Інакше `actor.set_editor_property("MyVar", ...)` на розставленому акторі падає з
+«cannot be edited on instances», а скрипт тихо лишає дефолт класу — саме так
+1384 пропи Timberlands отримали один звук на всіх. Параметр `sub_category_object`
+приймає ОБ'ЄКТ класу: `unreal.SoundBase.static_class()`, а не `unreal.SoundBase`.
+
 `paste_nodes` приймає той самий текст, що й звичайне копіювання вузлів у
 редакторі, тому граф зручно генерувати скриптом. Приклад — драбина з мода
 Mirage: подія перекриття -> каст до `Character` -> компонент руху -> режим
