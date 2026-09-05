@@ -80,6 +80,38 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
 	static void MarkModified(UBlueprint* Blueprint);
 
+	/**
+	 * How many pin connections the graph holds, counted once per connection.
+	 *
+	 * The one check that catches a silently disconnected paste. T3D pins are
+	 * parsed token by token, and an unknown token makes the parser drop the
+	 * REST of the line - where DefaultValue and LinkedTo live. The nodes still
+	 * land, CompileBlueprint still returns zero errors, and the graph does
+	 * nothing at all. Measured on the water splash: 0 links against 132 in a
+	 * graph written with the correct pin format.
+	 *
+	 * Returns -1 if the graph was not found.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static int32 CountGraphLinks(UBlueprint* Blueprint, const FString& GraphName);
+
+	/**
+	 * Adds a component to the blueprint's construction script.
+	 *
+	 * UE 4.27 Python cannot do this at all: SubobjectDataSubsystem is UE 5, and
+	 * SimpleConstructionScript is not readable through reflection. Without it
+	 * the only way to get a blueprint with a mesh component is to duplicate one
+	 * that already has it - which drags in that blueprint's parent class too,
+	 * and AStaticMeshActor carries meta=(ChildCannotTick), so the copy can
+	 * never tick.
+	 *
+	 * ParentVariableName attaches the new component under an existing one;
+	 * empty makes it a root-level node.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static bool AddComponent(UBlueprint* Blueprint, UClass* ComponentClass,
+		FName VariableName, FName ParentVariableName = NAME_None);
+
 private:
 	static UEdGraph* FindGraph(UBlueprint* Blueprint, const FString& GraphName);
 };

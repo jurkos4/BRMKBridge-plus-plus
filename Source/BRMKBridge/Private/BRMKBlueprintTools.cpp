@@ -10,6 +10,9 @@
 #include "Kismet2/KismetEditorUtilities.h"
 #include "K2Node.h"
 #include "UObject/UnrealType.h"
+#include "Components/ActorComponent.h"
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogBRMKBridge, Log, All);
 
@@ -241,4 +244,68 @@ void UBRMKBlueprintTools::MarkModified(UBlueprint* Blueprint)
 	{
 		FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
 	}
+}
+
+int32 UBRMKBlueprintTools::CountGraphLinks(UBlueprint* Blueprint, const FString& GraphName)
+{
+	UEdGraph* Graph = FindGraph(Blueprint, GraphName);
+	if (Graph == nullptr)
+	{
+		return -1;
+	}
+
+	// Each connection shows up on both pins, so halving the tally gives the
+	// number of wires a person would count looking at the graph.
+	int32 Ends = 0;
+	for (UEdGraphNode* Node : Graph->Nodes)
+	{
+		if (Node == nullptr)
+		{
+			continue;
+		}
+		for (UEdGraphPin* Pin : Node->Pins)
+		{
+			if (Pin != nullptr)
+			{
+				Ends += Pin->LinkedTo.Num();
+			}
+		}
+	}
+	return Ends / 2;
+}
+
+bool UBRMKBlueprintTools::AddComponent(UBlueprint* Blueprint, UClass* ComponentClass,
+	FName VariableName, FName ParentVariableName)
+{
+	if (Blueprint == nullptr || ComponentClass == nullptr
+		|| !ComponentClass->IsChildOf(UActorComponent::StaticClass()))
+	{
+		return false;
+	}
+
+	USimpleConstructionScript* SCS = Blueprint->SimpleConstructionScript;
+	if (SCS == nullptr)
+	{
+		return false;
+	}
+
+	USCS_Node* Node = SCS->CreateNode(ComponentClass, VariableName);
+	if (Node == nullptr)
+	{
+		return false;
+	}
+
+	USCS_Node* Parent = ParentVariableName.IsNone()
+		? nullptr : SCS->FindSCSNode(ParentVariableName);
+	if (Parent != nullptr)
+	{
+		Parent->AddChildNode(Node);
+	}
+	else
+	{
+		SCS->AddNode(Node);
+	}
+
+	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+	return true;
 }

@@ -63,6 +63,42 @@ AccelerationConstant, AccelerationDrag, Rotation(+Rate), SizeMultiplyLife,
 ColorOverLife (альфа спадає в останній `fade_fraction` життя). Одиниці — uu,
 секунди, оберти/с переводяться з градусів/с усередині.
 
+```python
+M = unreal.BRMKMeshTools
+M.set_convex_collisions(mesh, verts, hull_vert_counts, clear_existing=True)
+M.count_convex_hulls(mesh)
+M.count_convex_verts(mesh)
+
+T.count_graph_links(bp, "EventGraph")   # скільки з'єднань у графі
+T.add_component(bp, unreal.StaticMeshComponent, "Mesh", parent_variable_name="")
+```
+
+`BRMKMeshTools` існує, бо `FKConvexElem::VertexData` — звичайний `UPROPERTY()`
+без `BlueprintReadWrite`: з Python в опуклій оболонці видно лише
+`Name/RestOffset/ContributeToMass`, а самі точки не задати. Коробки задати
+можна, і саме тому будь-яка неквадратна форма зводилася до коробок — а
+коробка перекидає місток через розрив. На тригері води це коштувало 2074 м²
+зайвого сухого берега; з призмами по 376 водяних гранях хибних спрацювань
+стало 0 із 53. `SetConvexCollisions` бере точки всіх оболонок одним масивом
+плюс кількість точок на кожну, і після запису робить
+`InvalidatePhysicsData` + `CreatePhysicsMeshes` — без цієї пари рендер
+показує нову форму, а фізика відповідає старою. **Об'єму навмисно немає:**
+`FKConvexElem::GetVolume` не експортований з `Engine.dll` модкіта (LNK2019).
+
+`count_graph_links` — єдина перевірка, яка ловить мовчазний розрив графа.
+Піни в T3D парсяться токен за токеном, і на невідомому токені парсер кидає
+РЕШТУ рядка — а там `DefaultValue` і `LinkedTo`. Вузли лягають усі,
+`compile_blueprint` віддає нуль помилок, а граф не робить нічого. Заміряно на
+сплеску води: 0 зв'язків проти 132 у графі, написаному правильним форматом
+піна. Кількість вузлів і чиста компіляція не доводять НІЧОГО.
+
+`add_component` закриває справжню дірку 4.27: `SubobjectDataSubsystem` — це
+UE5, а `SimpleConstructionScript` у рефлексію не потрапляє. Без нього єдиний
+спосіб дістати блюпринт із мешем — дублювати наявний, а разом із ним
+успадковується і його батько. Саме так `BP_TL_WaterSplash` став нащадком
+`AStaticMeshActor`, у якого `meta=(ChildCannotTick)`, тож `Event Tick` у
+ньому не викликається взагалі й довелося заводити таймер.
+
 `add_variable` створює змінну **редагованою на екземплярах** (знімає
 `CPF_DisableEditOnInstance`, який `AddMemberVariable` ставить за замовчуванням).
 Інакше `actor.set_editor_property("MyVar", ...)` на розставленому акторі падає з
