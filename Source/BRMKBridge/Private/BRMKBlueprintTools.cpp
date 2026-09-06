@@ -238,6 +238,133 @@ int32 UBRMKBlueprintTools::CompileBlueprint(UBlueprint* Blueprint)
 	return Blueprint->Status == EBlueprintStatus::BS_Error ? 1 : 0;
 }
 
+UClass* UBRMKBlueprintTools::GetParentClass(UBlueprint* Blueprint)
+{
+	return Blueprint != nullptr ? Blueprint->ParentClass : nullptr;
+}
+
+int32 UBRMKBlueprintTools::ReparentBlueprint(UBlueprint* Blueprint, UClass* NewParentClass)
+{
+	if (Blueprint == nullptr || NewParentClass == nullptr)
+	{
+		return -1;
+	}
+
+	// The editor hides the reparent entry for these two, and for good reason:
+	// an interface has no parent to speak of and a function library is pinned
+	// to UBlueprintFunctionLibrary. See FBlueprintEditor::ReparentBlueprint_IsVisible.
+	if (FBlueprintEditorUtils::IsInterfaceBlueprint(Blueprint)
+		|| Blueprint->BlueprintType == BPTYPE_FunctionLibrary)
+	{
+		return -3;
+	}
+
+	// A blueprint cannot descend from itself. Both generated classes have to be
+	// checked: the skeleton one is what other blueprints were compiled against.
+	if ((Blueprint->GeneratedClass != nullptr && NewParentClass->IsChildOf(Blueprint->GeneratedClass))
+		|| (Blueprint->SkeletonGeneratedClass != nullptr && NewParentClass->IsChildOf(Blueprint->SkeletonGeneratedClass)))
+	{
+		return -2;
+	}
+
+	if (Blueprint->ParentClass == NewParentClass)
+	{
+		return 0;
+	}
+
+	Blueprint->Modify();
+	if (USimpleConstructionScript* SCS = Blueprint->SimpleConstructionScript)
+	{
+		SCS->Modify();
+		for (USCS_Node* Node : SCS->GetAllNodes())
+		{
+			if (Node != nullptr)
+			{
+				Node->Modify();
+			}
+		}
+	}
+
+	Blueprint->ParentClass = NewParentClass;
+
+	EnsureUpToDate(Blueprint);
+	FBlueprintEditorUtils::RefreshAllNodes(Blueprint);
+	FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+
+	// Status, not FCompilerResultsLog: reading NumErrors would be one more
+	// member-offset read into an engine class this build may have relaid out,
+	// and Blueprint->Status is the one CompileBlueprint above already proves.
+	FKismetEditorUtilities::CompileBlueprint(Blueprint,
+		EBlueprintCompileOptions::UseDeltaSerializationDuringReinstancing, nullptr);
+
+	EnsureUpToDate(Blueprint);
+
+	// The one thing that has to be MEASURED rather than assumed. A data-only
+	// blueprint whose parent is native and that has never been regenerated gets
+	// bSkipCompile in BlueprintCompilationManager.cpp:655, is downgraded to a
+	// skeleton-only job, and then skips both reinstancing and CompileClassLayout
+	// - so ParentClass says the new parent while GeneratedClass still carries
+	// the old super. Zero errors and a happy log, and nothing actually moved.
+	if (Blueprint->GeneratedClass != nullptr
+		&& Blueprint->GeneratedClass->GetSuperClass() != NewParentClass)
+	{
+		UE_LOG(LogBRMKBridge, Warning,
+			TEXT("ReparentBlueprint: %s kept super %s after the first compile, forcing a full one"),
+			*Blueprint->GetName(),
+			Blueprint->GeneratedClass->GetSuperClass() ? *Blueprint->GeneratedClass->GetSuperClass()->GetName() : TEXT("[None]"));
+
+		FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+		FKismetEditorUtilities::CompileBlueprint(Blueprint,
+			EBlueprintCompileOptions::UseDeltaSerializationDuringReinstancing, nullptr);
+
+		if (Blueprint->GeneratedClass == nullptr
+			|| Blueprint->GeneratedClass->GetSuperClass() != NewParentClass)
+		{
+			return -4;
+		}
+	}
+
+	const int32 Errors = Blueprint->Status == EBlueprintStatus::BS_Error ? 1 : 0;
+	UE_LOG(LogBRMKBridge, Log, TEXT("ReparentBlueprint: %s -> %s, status %d"),
+		*Blueprint->GetName(), *NewParentClass->GetName(), (int32)Blueprint->Status.GetValue());
+
+	return Errors;
+}
+
+UClass* UBRMKBlueprintTools::GetGeneratedSuperClass(UBlueprint* Blueprint)
+{
+	if (Blueprint == nullptr || Blueprint->GeneratedClass == nullptr)
+	{
+		return nullptr;
+	}
+	return Blueprint->GeneratedClass->GetSuperClass();
+}
+
+void UBRMKBlueprintTools::EnsureUpToDate(UBlueprint* Blueprint)
+{
+	// FBlueprintEditor::EnsureBlueprintIsUpToDate (BlueprintEditor.cpp:1595),
+	// minus the halves a plugin cannot reach or must not touch:
+	//  - the SCS/UCS branches, both of them. The first is gated on
+	//    IsActorBased(), which a StaticInfo blueprint is not; the second only
+	//    fires on a non-actor blueprint that somehow HAS an SCS, and tearing
+	//    that down needs USCS_Node::GetVariableName - an inline accessor that
+	//    reads a member by offset, exactly the thing the modkit's shifted
+	//    layouts make unsafe (see README, "Межа плагіна"). A non-actor
+	//    blueprint carrying an SCS therefore keeps it here; that combination
+	//    does not occur in the StaticInfo assets this was written for.
+	//  - CreateSCSEditors / SCSEditor->UpdateTree, which are editor widgets.
+	// The conform passes are NOT optional - they are what re-points calls,
+	// events and interfaces at the new parent.
+	FBlueprintEditorUtils::PurgeNullGraphs(Blueprint);
+	FKismetEditorUtilities::UpgradeCosmeticallyStaleBlueprint(Blueprint);
+
+	FBlueprintEditorUtils::ConformCallsToParentFunctions(Blueprint);
+	FBlueprintEditorUtils::ConformImplementedEvents(Blueprint);
+	FBlueprintEditorUtils::ConformImplementedInterfaces(Blueprint);
+	FBlueprintEditorUtils::UpdateOutOfDateCompositeNodes(Blueprint);
+	FBlueprintEditorUtils::UpdateTransactionalFlags(Blueprint);
+}
+
 void UBRMKBlueprintTools::MarkModified(UBlueprint* Blueprint)
 {
 	if (Blueprint != nullptr)

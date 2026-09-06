@@ -76,6 +76,49 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
 	static int32 CompileBlueprint(UBlueprint* Blueprint);
 
+	/**
+	 * The blueprint's current parent class.
+	 *
+	 * Python cannot read this on its own: UBlueprint::ParentClass is declared
+	 * UPROPERTY(AssetRegistrySearchable) with no CPF_Edit, and
+	 * PropertyAccessUtil - which is what get_editor_property goes through -
+	 * refuses anything that is not editable. The stub file proves it: the
+	 * "Editor Properties" list of unreal.Blueprint has no parent_class entry.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static UClass* GetParentClass(UBlueprint* Blueprint);
+
+	/**
+	 * Changes the blueprint's parent class - the Class Settings "Parent Class"
+	 * picker, done from a script.
+	 *
+	 * Follows FBlueprintEditor::ReparentBlueprint_NewParentChosen
+	 * (BlueprintEditor.cpp:3019) step for step, including the compile flag it
+	 * sets: UseDeltaSerializationDuringReinstancing. That flag is the whole
+	 * point of reparenting to a subclass - with it, only the values the child
+	 * actually overrode are carried across, and everything it left alone falls
+	 * through to the NEW parent's defaults. Without it the child keeps the old
+	 * parent's values verbatim and inherits nothing.
+	 *
+	 * Returns 0 when the blueprint compiled clean, 1 when it ended in
+	 * BS_Error (same measure CompileBlueprint above uses), or:
+	 *   -1  null blueprint or null class
+	 *   -2  the new parent descends from this blueprint (would be a cycle)
+	 *   -3  blueprint type cannot be reparented (interface / function library)
+	 *   -4  the generated class kept its old super even after a forced recompile
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static int32 ReparentBlueprint(UBlueprint* Blueprint, UClass* NewParentClass);
+
+	/**
+	 * The super of the GENERATED class, which is the only proof the reparent
+	 * actually landed. ParentClass is just a field on the asset; if the
+	 * compilation manager downgraded the job to skeleton-only it never runs
+	 * CompileClassLayout, and the two disagree while every log stays clean.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static UClass* GetGeneratedSuperClass(UBlueprint* Blueprint);
+
 	/** Marks the blueprint structurally modified, so the editor refreshes it. */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
 	static void MarkModified(UBlueprint* Blueprint);
@@ -114,4 +157,5 @@ public:
 
 private:
 	static UEdGraph* FindGraph(UBlueprint* Blueprint, const FString& GraphName);
+	static void EnsureUpToDate(UBlueprint* Blueprint);
 };

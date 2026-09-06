@@ -71,6 +71,10 @@ M.count_convex_verts(mesh)
 
 T.count_graph_links(bp, "EventGraph")   # скільки з'єднань у графі
 T.add_component(bp, unreal.StaticMeshComponent, "Mesh", parent_variable_name="")
+
+T.get_parent_class(bp)                  # -> unreal.Class або None
+T.reparent_blueprint(bp, new_class)     # 0 = зібралось чисто
+T.get_generated_super_class(bp)         # ЄДИНИЙ доказ, що реперент ліг
 ```
 
 `BRMKMeshTools` існує, бо `FKConvexElem::VertexData` — звичайний `UPROPERTY()`
@@ -91,6 +95,44 @@ T.add_component(bp, unreal.StaticMeshComponent, "Mesh", parent_variable_name="")
 `compile_blueprint` віддає нуль помилок, а граф не робить нічого. Заміряно на
 сплеску води: 0 зв'язків проти 132 у графі, написаному правильним форматом
 піна. Кількість вузлів і чиста компіляція не доводять НІЧОГО.
+
+`reparent_blueprint` — зміна батьківського класу зі скрипта. Чистим Python це
+неможливо: `UBlueprint::ParentClass` оголошено голим `UPROPERTY()`, а
+`PropertyAccessUtil::CanSetPropertyValue` першою ж перевіркою вимагає
+`CPF_Edit | CPF_BlueprintVisible | CPF_BlueprintAssignable` і повертає
+`PermissionDenied | AccessProtected`. У стабі `Intermediate/PythonStub/unreal.py`
+у класу `Blueprint` немає `parent_class` узагалі; `BlueprintEditorLibrary` —
+це UE5. Функція повторює `FBlueprintEditor::ReparentBlueprint_NewParentChosen`
+(`BlueprintEditor.cpp:3019`): `Modify` -> присвоєння -> інлайнений
+`EnsureBlueprintIsUpToDate` (`PurgeNullGraphs`,
+`UpgradeCosmeticallyStaleBlueprint` і **три conform-проходи**, які й
+перенаправляють виклики, події та інтерфейси на нового батька) ->
+`RefreshAllNodes` -> `MarkBlueprintAsModified` -> компіляція.
+
+**Прапорець компіляції тут — не деталь, а вся суть.** Редактор ставить
+`EBlueprintCompileOptions::UseDeltaSerializationDuringReinstancing`, і той
+доходить до `FCPFUOWriter` як `ArNoDelta = false`. Тоді при реінстансингу
+переносяться лише ті значення, які дитина перевизначала САМА (тобто ті, що
+відрізняються від CDO СТАРОГО батька), а все інше лишається таким, яким його
+дав `CreateDefaultObject` від НОВОГО батька. Без прапорця дельта вимкнена,
+пишеться кожна властивість — і дефолти нового батька затираються старими.
+Тобто без нього реперент виглядає зробленим, але нічого не успадковується.
+
+`get_generated_super_class` існує через пастку, що коштувала б цілого прогону:
+`ParentClass` — це просто поле ассета. Для data-only блупринта з нативним
+батьком `BlueprintCompilationManager.cpp:655` ставить `bSkipCompile`, робота
+падає до `SkeletonOnly`, і тоді не виконуються ані реінстансинг, ані
+`CompileClassLayout` — поле показує нового батька, а `GeneratedClass` лишається
+на старому супері. Помилок нуль, лог чистий, нічого не сталося. Тому
+`reparent_blueprint` після компіляції сам звіряє супер, за розбіжності робить
+`MarkBlueprintAsStructurallyModified` і компілює ще раз, а якщо й це не
+допомогло — віддає `-4`.
+
+Заміряно на CombatAdvanced: 70 прицілів у
+`/CombatAdvanced/Bricks/FunctionalityBricks/cameras/Sights/` переведено з
+`/Script/BrickRigs.CameraBrickStaticInfo` на `CamerasParentClass_C` — 0 помилок
+компіляції, 0 розбіжностей супера, 0 втрачених контентних посилань (звірка
+наборів імпортів до і після).
 
 `add_component` закриває справжню дірку 4.27: `SubobjectDataSubsystem` — це
 UE5, а `SimpleConstructionScript` у рефлексію не потрапляє. Без нього єдиний
