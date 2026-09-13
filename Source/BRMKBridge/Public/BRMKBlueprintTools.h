@@ -32,7 +32,17 @@ public:
 
 	/**
 	 * Pastes T3D node text into a graph, the same path the editor uses for
-	 * Ctrl+V. Returns how many nodes landed, or -1 if the graph was not found.
+	 * Ctrl+V.
+	 *
+	 * Returns how many nodes landed, -1 if the graph was not found, or -2 if
+	 * the schema refused the text outright (CanImportNodesFromText). The -2
+	 * case was undocumented, and a refusal is easy to misread as "zero nodes
+	 * pasted" - which is exactly the failure T3D is prone to anyway.
+	 *
+	 * A count is NOT proof the graph works: pin parsing drops the rest of a
+	 * line on an unknown token, taking DefaultValue and LinkedTo with it, so
+	 * every node can land with zero links and a clean compile. Check
+	 * CountGraphLinks.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
 	static int32 PasteNodes(UBlueprint* Blueprint, const FString& GraphName,
@@ -68,13 +78,45 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
 	static TArray<FString> ListVariables(UBlueprint* Blueprint);
 
-	/** Creates an empty function graph and returns its name, or empty on failure. */
+	/**
+	 * Creates an empty function graph and returns its name, or empty on failure.
+	 *
+	 * IDEMPOTENT: if a function of that name already exists it is returned
+	 * unchanged and nothing is created. Without that guard the engine renames
+	 * the existing graph away and hands back an empty one, losing the old
+	 * function's nodes with no error anywhere (BlueprintEditorUtils.cpp:2318).
+	 * To regenerate contents, ClearGraph first.
+	 *
+	 * The graph arrives with an entry node and NO pins. Parameters are added
+	 * with AddFunctionInput / AddFunctionOutput.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
 	static FString AddFunctionGraph(UBlueprint* Blueprint, FName FunctionName);
 
-	/** Compiles the blueprint. Returns the number of errors reported. */
+	/**
+	 * Compiles the blueprint.
+	 *
+	 * Returns 0 when it compiled without errors, 1 when it failed, -1 when the
+	 * argument was null. This is NOT an error count, despite what this comment
+	 * used to claim: the engine's CompileBlueprint returns nothing countable,
+	 * and the value here is a test on Blueprint->Status.
+	 *
+	 * Zero proves less than it looks like. A graph whose pins failed to parse
+	 * compiles perfectly and does nothing; warnings do not show up here at all.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
 	static int32 CompileBlueprint(UBlueprint* Blueprint);
+
+	/**
+	 * Blueprint status as a string: UpToDate, UpToDateWithWarnings, Error,
+	 * Dirty, BeingCreated, Unknown.
+	 *
+	 * Exists because CompileBlueprint collapses to 0/1 and WARNINGS are
+	 * invisible in it - a blueprint carrying a meaningful warning counts as a
+	 * clean success.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static FString GetBlueprintStatus(UBlueprint* Blueprint);
 
 	/**
 	 * The blueprint's current parent class.
