@@ -28,6 +28,9 @@ public class BRMKBridge : ModuleRules
 			"SlateCore",
 			"EditorStyle",
 			"AssetTools",
+			// Читання раніше знятого кадру: FImageUtils уміє лише стискати,
+			// розпаковує PNG саме цей модуль.
+			"ImageWrapper",
 		});
 	}
 }

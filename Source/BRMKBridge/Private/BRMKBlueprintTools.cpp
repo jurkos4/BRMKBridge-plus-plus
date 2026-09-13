@@ -1,5 +1,10 @@
 #include "BRMKBlueprintTools.h"
 
+#include "K2Node_FunctionEntry.h"
+#include "K2Node_FunctionResult.h"
+#include "K2Node_EditablePinBase.h"
+#include "EdGraphSchema_K2.h"
+
 #include "EdGraph/EdGraph.h"
 #include "EdGraph/EdGraphNode.h"
 #include "EdGraph/EdGraphPin.h"
@@ -435,4 +440,227 @@ bool UBRMKBlueprintTools::AddComponent(UBlueprint* Blueprint, UClass* ComponentC
 
 	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
 	return true;
+}
+
+
+// ================================================================ функції з параметрами
+
+// Тип піна з рядка категорії - той самий спосіб, що вже вживає AddVariable.
+static FEdGraphPinType MakePinType(const FString& PinCategory,
+	UObject* SubCategoryObject, bool bIsArray)
+{
+	FEdGraphPinType PinType;
+	PinType.PinCategory = FName(*PinCategory);
+	if (SubCategoryObject != nullptr)
+	{
+		PinType.PinSubCategoryObject = SubCategoryObject;
+	}
+	PinType.ContainerType = bIsArray ? EPinContainerType::Array : EPinContainerType::None;
+	return PinType;
+}
+
+// Вузол входу функції. Його немає в Event Graph - лише у графах функцій, тож
+// відсутність тут означає, що на вхід подали не той граф.
+static UK2Node_FunctionEntry* FindEntry(UEdGraph* Graph)
+{
+	if (Graph == nullptr)
+	{
+		return nullptr;
+	}
+	for (UEdGraphNode* Node : Graph->Nodes)
+	{
+		if (UK2Node_FunctionEntry* Entry = Cast<UK2Node_FunctionEntry>(Node))
+		{
+			return Entry;
+		}
+	}
+	return nullptr;
+}
+
+bool UBRMKBlueprintTools::AddFunctionInput(UBlueprint* Blueprint, const FString& GraphName,
+	FName PinName, const FString& PinCategory, UObject* SubCategoryObject,
+	const FString& DefaultValue, bool bIsArray)
+{
+	if (Blueprint == nullptr || PinName.IsNone() || PinCategory.IsEmpty())
+	{
+		return false;
+	}
+	UEdGraph* Graph = FindGraph(Blueprint, GraphName);
+	UK2Node_FunctionEntry* Entry = FindEntry(Graph);
+	if (Entry == nullptr)
+	{
+		UE_LOG(LogBRMKBridge, Warning,
+			TEXT("AddFunctionInput: у графі '%s' немає вузла входу функції"),
+			*GraphName);
+		return false;
+	}
+
+	const FEdGraphPinType PinType = MakePinType(PinCategory, SubCategoryObject, bIsArray);
+	FText Error;
+	if (!Entry->CanCreateUserDefinedPin(PinType, EGPD_Output, Error))
+	{
+		UE_LOG(LogBRMKBridge, Warning, TEXT("AddFunctionInput: схема відмовила: %s"),
+			*Error.ToString());
+		return false;
+	}
+
+	Entry->Modify();
+	// EGPD_Output - не помилка: вхід функції віддає дані В граф.
+	UEdGraphPin* Pin = Entry->CreateUserDefinedPin(PinName, PinType, EGPD_Output, true);
+	if (Pin == nullptr)
+	{
+		return false;
+	}
+	if (!DefaultValue.IsEmpty())
+	{
+		for (TSharedPtr<FUserPinInfo>& Info : Entry->UserDefinedPins)
+		{
+			if (Info.IsValid() && Info->PinName == Pin->PinName)
+			{
+				Entry->ModifyUserDefinedPinDefaultValue(Info, DefaultValue);
+				break;
+			}
+		}
+	}
+	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+	return true;
+}
+
+bool UBRMKBlueprintTools::AddFunctionOutput(UBlueprint* Blueprint, const FString& GraphName,
+	FName PinName, const FString& PinCategory, UObject* SubCategoryObject, bool bIsArray)
+{
+	if (Blueprint == nullptr || PinName.IsNone() || PinCategory.IsEmpty())
+	{
+		return false;
+	}
+	UEdGraph* Graph = FindGraph(Blueprint, GraphName);
+	UK2Node_FunctionEntry* Entry = FindEntry(Graph);
+	if (Entry == nullptr)
+	{
+		UE_LOG(LogBRMKBridge, Warning,
+			TEXT("AddFunctionOutput: у графі '%s' немає вузла входу функції"),
+			*GraphName);
+		return false;
+	}
+
+	// Порожній граф вузла результату не має - його треба завести, як це робить
+	// редактор при додаванні першого виходу (AttemptToCreateResultNode).
+	UK2Node_FunctionResult* Result =
+		FBlueprintEditorUtils::FindOrCreateFunctionResultNode(Entry);
+	if (Result == nullptr)
+	{
+		UE_LOG(LogBRMKBridge, Warning, TEXT("AddFunctionOutput: немає вузла результату"));
+		return false;
+	}
+
+	const FEdGraphPinType PinType = MakePinType(PinCategory, SubCategoryObject, bIsArray);
+	FText Error;
+	if (!Result->CanCreateUserDefinedPin(PinType, EGPD_Input, Error))
+	{
+		UE_LOG(LogBRMKBridge, Warning, TEXT("AddFunctionOutput: схема відмовила: %s"),
+			*Error.ToString());
+		return false;
+	}
+
+	Result->Modify();
+	// EGPD_Input - вихід функції ПРИЙМАЄ дані з графа.
+	UEdGraphPin* Pin = Result->CreateUserDefinedPin(PinName, PinType, EGPD_Input, true);
+	if (Pin == nullptr)
+	{
+		return false;
+	}
+	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+	return true;
+}
+
+bool UBRMKBlueprintTools::AddFunctionLocal(UBlueprint* Blueprint, const FString& GraphName,
+	FName VariableName, const FString& PinCategory, UObject* SubCategoryObject,
+	const FString& DefaultValue, bool bIsArray)
+{
+	if (Blueprint == nullptr || VariableName.IsNone() || PinCategory.IsEmpty())
+	{
+		return false;
+	}
+	UEdGraph* Graph = FindGraph(Blueprint, GraphName);
+	if (Graph == nullptr || FindEntry(Graph) == nullptr)
+	{
+		UE_LOG(LogBRMKBridge, Warning,
+			TEXT("AddFunctionLocal: '%s' не є графом функції"), *GraphName);
+		return false;
+	}
+	const FEdGraphPinType PinType = MakePinType(PinCategory, SubCategoryObject, bIsArray);
+	const bool bAdded = FBlueprintEditorUtils::AddLocalVariable(
+		Blueprint, Graph, VariableName, PinType, DefaultValue);
+	if (bAdded)
+	{
+		FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+	}
+	return bAdded;
+}
+
+bool UBRMKBlueprintTools::SetFunctionFlags(UBlueprint* Blueprint, const FString& GraphName,
+	bool bPure, bool bConst)
+{
+	if (Blueprint == nullptr)
+	{
+		return false;
+	}
+	UK2Node_FunctionEntry* Entry = FindEntry(FindGraph(Blueprint, GraphName));
+	if (Entry == nullptr)
+	{
+		return false;
+	}
+	Entry->Modify();
+	int32 Flags = Entry->GetExtraFlags();
+	Flags = bPure ? (Flags | FUNC_BlueprintPure) : (Flags & ~FUNC_BlueprintPure);
+	Flags = bConst ? (Flags | FUNC_Const) : (Flags & ~FUNC_Const);
+	Entry->SetExtraFlags(Flags);
+	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+	return true;
+}
+
+TArray<FString> UBRMKBlueprintTools::ListFunctionParameters(UBlueprint* Blueprint,
+	const FString& GraphName)
+{
+	TArray<FString> Out;
+	if (Blueprint == nullptr)
+	{
+		return Out;
+	}
+	UEdGraph* Graph = FindGraph(Blueprint, GraphName);
+	UK2Node_FunctionEntry* Entry = FindEntry(Graph);
+	if (Entry == nullptr)
+	{
+		return Out;
+	}
+	for (const TSharedPtr<FUserPinInfo>& Info : Entry->UserDefinedPins)
+	{
+		if (Info.IsValid())
+		{
+			Out.Add(FString::Printf(TEXT("in|%s|%s"), *Info->PinName.ToString(),
+				*Info->PinType.PinCategory.ToString()));
+		}
+	}
+	for (UEdGraphNode* Node : Graph->Nodes)
+	{
+		UK2Node_FunctionResult* Result = Cast<UK2Node_FunctionResult>(Node);
+		if (Result == nullptr)
+		{
+			continue;
+		}
+		for (const TSharedPtr<FUserPinInfo>& Info : Result->UserDefinedPins)
+		{
+			if (Info.IsValid())
+			{
+				Out.Add(FString::Printf(TEXT("out|%s|%s"), *Info->PinName.ToString(),
+					*Info->PinType.PinCategory.ToString()));
+			}
+		}
+	}
+	for (const FBPVariableDescription& Var : Entry->LocalVariables)
+	{
+		Out.Add(FString::Printf(TEXT("local|%s|%s"), *Var.VarName.ToString(),
+			*Var.VarType.PinCategory.ToString()));
+	}
+	return Out;
 }

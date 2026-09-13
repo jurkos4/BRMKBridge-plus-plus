@@ -30,9 +30,13 @@ LIB = MSVC / "lib.exe"
 KIT = Path(r"C:/BRMK/BrickRigs/Binaries/Win64")
 OUT = Path(r"E:/brmk_implib")
 
+# Список мусить збігатися з залежностями в BRMKBridge.Build.cs. Коли туди
+# додають модуль, а сюди ні, збірка КОМПІЛЮЄТЬСЯ чисто й падає аж на
+# перелінкуванні з LNK1181 — а `build.ps1` до сьогодні ховав вивід лінкера в
+# Out-Null, тож помилка виглядала як безпричинне «перелінковка не дала DLL».
 MODULES = ["Core", "CoreUObject", "Engine", "UnrealEd", "BlueprintGraph",
            "AssetTools", "EditorStyle", "GraphEditor", "Kismet",
-           "KismetCompiler", "Slate", "SlateCore"]
+           "KismetCompiler", "Slate", "SlateCore", "ImageWrapper"]
 
 EXPORT_RE = re.compile(r"^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)", re.M)
 

@@ -151,6 +151,88 @@ public:
 	 * ParentVariableName attaches the new component under an existing one;
 	 * empty makes it a root-level node.
 	 */
+	// ------------------------------------------------------ функції з параметрами
+	//
+	// ЧОМУ ЦЕ ТУТ. `AddFunctionGraph` робить граф із самим лише вузлом входу й
+	// БЕЗ ЖОДНОГО ПІНА: `CreateFunctionGraphTerminators` із класом `nullptr`
+	// створює `UK2Node_FunctionEntry` і на цьому спиняється
+	// (`EdGraphSchema_K2.cpp:3080-3168`). Параметри в 4.27 додає лише
+	// `UK2Node_EditablePinBase::CreateUserDefinedPin`, яку редактор смикає з
+	// панелі деталей — а зі скрипта до неї не було ходу взагалі.
+	//
+	// Наслідок був структурний, а не стилістичний: неможливість зробити
+	// функцію з аргументами означає, що ВСЯ логіка лишається в Event Graph
+	// одним полотном. Саме звідти беруться графи, у яких дроти йдуть справа
+	// наліво через пів екрана.
+	//
+	// НАПРЯМОК ПІНА ТУТ ПЕРЕВЕРНУТИЙ, і на цьому легко зламатися: вхід функції
+	// створюється як пін `EGPD_Output` на вузлі ВХОДУ (дані течуть із нього в
+	// граф), а вихід — як `EGPD_Input` на вузлі РЕЗУЛЬТАТУ. Так само робить
+	// сам редактор: `BlueprintDetailsCustomization.cpp:5118` і `:5211`.
+
+	/**
+	 * Додає ВХІДНИЙ параметр функції.
+	 *
+	 * PinCategory - рядок категорії K2: "bool", "int", "float", "name",
+	 * "string", "object", "struct", "class", "byte". Для "object"/"class"
+	 * SubCategoryObject - це ОБ'ЄКТ класу (`unreal.Actor.static_class()`),
+	 * для "struct" - `unreal.Vector.static_struct()`.
+	 *
+	 * Повертає false, якщо графа немає, у ньому немає вузла входу, або схема
+	 * відмовила в такому типі.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static bool AddFunctionInput(UBlueprint* Blueprint, const FString& GraphName,
+		FName PinName, const FString& PinCategory, UObject* SubCategoryObject = nullptr,
+		const FString& DefaultValue = TEXT(""), bool bIsArray = false);
+
+	/**
+	 * Додає ВИХІДНИЙ параметр функції, створюючи за потреби вузол результату.
+	 *
+	 * Порожній граф вузла результату не має взагалі - його заводить
+	 * `FindOrCreateFunctionResultNode`, як і редактор при першому виході.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static bool AddFunctionOutput(UBlueprint* Blueprint, const FString& GraphName,
+		FName PinName, const FString& PinCategory, UObject* SubCategoryObject = nullptr,
+		bool bIsArray = false);
+
+	/**
+	 * Додає ЛОКАЛЬНУ змінну функції.
+	 *
+	 * Досі їх не було, і проєкт обходився змінними-членами в ролі локальних:
+	 * `SwapLinVel`/`SwapAngVel` існують лише щоб перенести швидкість через
+	 * чотири вузли. Кожна така змінна назавжди лишається в публічному
+	 * інтерфейсі блюпринта й засмічує панель деталей.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static bool AddFunctionLocal(UBlueprint* Blueprint, const FString& GraphName,
+		FName VariableName, const FString& PinCategory,
+		UObject* SubCategoryObject = nullptr, const FString& DefaultValue = TEXT(""),
+		bool bIsArray = false);
+
+	/**
+	 * Ставить прапорці функції: `bPure` - чиста (без пінів виконання),
+	 * `bConst` - const.
+	 *
+	 * УВАГА: чистою має сенс робити лише функцію, у якій немає з'єднань
+	 * виконання. Прапорець сам по собі їх не прибирає.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static bool SetFunctionFlags(UBlueprint* Blueprint, const FString& GraphName,
+		bool bPure, bool bConst);
+
+	/**
+	 * Перелік параметрів функції рядками "in|Ім'я|категорія",
+	 * "out|Ім'я|категорія", "local|Ім'я|категорія".
+	 *
+	 * ЄДИНА незалежна перевірка, що параметр справді ліг: чиста компіляція
+	 * тут не доводить нічого, рівно як і з пінами в T3D.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
+	static TArray<FString> ListFunctionParameters(UBlueprint* Blueprint,
+		const FString& GraphName);
+
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Blueprint")
 	static bool AddComponent(UBlueprint* Blueprint, UClass* ComponentClass,
 		FName VariableName, FName ParentVariableName = NAME_None);

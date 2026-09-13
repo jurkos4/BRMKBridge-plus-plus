@@ -56,8 +56,22 @@ New-Item -ItemType Directory -Force -Path $OUTDIR | Out-Null
 $mt = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter 'mt.exe' -ErrorAction SilentlyContinue |
       Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1
 $env:PATH = $mt.DirectoryName + ';' + $env:PATH
-& "$MSVC\link.exe" "@$OUTDIR\relink.response" | Out-Null
-if (-not (Test-Path "$base.dll")) { throw 'перелінковка не дала DLL' }
+# Вивід лінкера НЕ ховати. Раніше тут стояло `| Out-Null`, і коли в Build.cs
+# зʼявився модуль без імпортної бібліотеки, лінкер падав із цілком зрозумілим
+# LNK1181 - а видно було лише «перелінковка не дала DLL», тобто найменш
+# корисне речення з можливих. Одне зайве коло налагодження на рівному місці.
+$linkOut = & "$MSVC\link.exe" "@$OUTDIR\relink.response" 2>&1
+if (-not (Test-Path "$base.dll")) {
+    Write-Output '--- вивід лінкера ---'
+    $linkOut | Select-Object -Last 12 | ForEach-Object { Write-Output ('  ' + $_) }
+    if ($linkOut -match 'LNK1181') {
+        Write-Output ''
+        Write-Output 'LNK1181 = бракує імпортної бібліотеки для модуля з Build.cs.'
+        Write-Output 'Додай його у MODULES у make_implibs.py і запусти:  python make_implibs.py'
+        Write-Output 'MODULES мусить збігатися з залежностями у BRMKBridge.Build.cs.'
+    }
+    throw 'перелінковка не дала DLL'
+}
 
 Write-Output '=== 4. встановлення в модкіт ==='
 New-Item -ItemType Directory -Force -Path $DEST | Out-Null

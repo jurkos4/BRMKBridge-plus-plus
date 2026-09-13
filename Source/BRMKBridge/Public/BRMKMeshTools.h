@@ -55,4 +55,57 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Mesh")
 	static int32 CountConvexVerts(UStaticMesh* Mesh);
+
+	// ---------------------------------------------------------------- readback
+	//
+	// Nothing below writes anything; it exists because the render data is not
+	// reachable from Python at all. The cost of that was measured on the grass:
+	// answering "what is baked into these vertex colours" meant re-deriving it
+	// from a 4 MB intermediate JSON and correlating it against a raster,
+	// because the mesh sitting in the level could not simply be asked. The
+	// answer - that FlatOut had already baked the shadow into every card - was
+	// one call away the whole time.
+
+	/** Triangles in a LOD, or -1 when the mesh or LOD does not exist. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Mesh")
+	static int32 GetNumTriangles(UStaticMesh* Mesh, int32 LOD = 0);
+
+	/** Vertices in a LOD, or -1 when the mesh or LOD does not exist. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Mesh")
+	static int32 GetNumVertices(UStaticMesh* Mesh, int32 LOD = 0);
+
+	/**
+	 * Per-vertex colours of a LOD. Empty when the mesh carries none, which is
+	 * itself the answer to "is anything baked in here".
+	 *
+	 * Stride samples every Nth vertex: a map-spanning baked mesh holds hundreds
+	 * of thousands of them, and marshalling all of those into Python to compute
+	 * a mean is slower than the question deserves.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Mesh")
+	static TArray<FLinearColor> GetVertexColors(UStaticMesh* Mesh, int32 LOD = 0,
+		int32 Stride = 1);
+
+	/** Per-vertex positions in mesh local space, sampled like GetVertexColors. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Mesh")
+	static TArray<FVector> GetVertexPositions(UStaticMesh* Mesh, int32 LOD = 0,
+		int32 Stride = 1);
+
+	/**
+	 * ЩО САМЕ ТУТ ПОВЕРТАЄТЬСЯ — а це не те, що клали.
+	 *
+	 * Вершинний колір лежить у буфері як FColor, тобто ВІСІМ БІТ У sRGB.
+	 * Значення, яке імпортер записав лінійним, читається назад закодованим:
+	 * заміряно на траві FlatOut — у джерелі (grass.json) p99 = 0.5882, звідси
+	 * приходить 0.791, і це рівно sRGB(0.5882) = 1.055*0.5882^(1/2.4) - 0.055.
+	 * Розбіжність виглядає як помилка, а є кодуванням; перевести назад у
+	 * лінійне — робота того, хто порівнює з вихідними даними.
+	 *
+	 * Luminance statistics of the vertex colours as
+	 * [count, mean, p01, p50, p99, min, max] - the whole question answered in
+	 * one call, with no array crossing the bridge. Empty when there are no
+	 * colours.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Mesh")
+	static TArray<float> GetVertexColorStats(UStaticMesh* Mesh, int32 LOD = 0);
 };
