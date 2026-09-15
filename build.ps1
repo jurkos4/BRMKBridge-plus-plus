@@ -7,6 +7,22 @@
 #   3. Копіювання DLL і .modules з BuildId "1.0" у модкіт.
 #
 # Редактор мусить бути закритий: він тримає DLL плагіна.
+#
+# ...або -Stage. Windows не дає ПЕРЕЗАПИСАТИ завантажену DLL, але дає її
+# ПЕРЕЙМЕНУВАТИ. Тому з -Stage стара DLL, яку тримає відкритий редактор,
+# переїжджає в *.old_<час>, а нова лягає на її місце: поточний редактор далі
+# працює зі старою (вона в нього вже відображена в пам'ять), наступний запуск
+# бере нову. Старі копії прибираються при наступній збірці, коли вже вільні.
+#
+# -MaxProc N тимчасово обмежує паралельність UBT (типово 8 з
+# BuildConfiguration.xml): на машині з відкритим редактором на 13 ГБ вісім
+# cl.exe зі спільними PCH вичерпують пам'ять. Після збірки значення повертається.
+
+param(
+    [switch]$Stage,
+    [switch]$NoInstall,
+    [int]$MaxProc = 0
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -17,8 +33,12 @@ $IMPLIB  = 'E:\brmk_implib'
 $OUTDIR  = 'E:\brmk_out'
 $DEST    = "$SRC\Binaries\Win64"
 
-if (Get-Process -Name BrickRigsModKitSteam -ErrorAction SilentlyContinue) {
-    throw 'Редактор запущений - він тримає DLL. Спершу закрий його.'
+$editorRunning = [bool](Get-Process -Name BrickRigsModKitSteam -ErrorAction SilentlyContinue)
+if ($editorRunning -and -not $Stage -and -not $NoInstall) {
+    throw 'Редактор запущений - він тримає DLL. Спершу закрий його або збирай з -Stage.'
+}
+if ($editorRunning) {
+    Write-Output 'редактор відкритий: DLL буде підкладена через перейменування (-Stage)'
 }
 
 Write-Output '=== 1. синхронізую сирці в дерево рушія ==='
@@ -30,7 +50,19 @@ Write-Output '=== 2. збірка ==='
 $log = 'E:\brmk_build.log'
 Remove-Item $log -Force -ErrorAction SilentlyContinue
 $env:UE_SDKS_ROOT = 'E:\AutoSDK'
-& cmd.exe /c "set UE_SDKS_ROOT=E:\AutoSDK && `"E:\UE_4.27_src\Engine\Build\BatchFiles\Build.bat`" UE4Editor Win64 Development -WaitMutex -FromMsBuild > `"$log`" 2>&1"
+$bcfg = 'E:\UE_4.27_src\Engine\Saved\UnrealBuildTool\BuildConfiguration.xml'
+$bcfgBackup = $null
+if ($MaxProc -gt 0) {
+    $bcfgBackup = [IO.File]::ReadAllText($bcfg)
+    $limited = [regex]::Replace($bcfgBackup, '<MaxProcessorCount>\d+</MaxProcessorCount>', "<MaxProcessorCount>$MaxProc</MaxProcessorCount>")
+    [IO.File]::WriteAllText($bcfg, $limited)
+    Write-Output "паралельність UBT обмежено до $MaxProc"
+}
+try {
+    & cmd.exe /c "set UE_SDKS_ROOT=E:\AutoSDK && `"E:\UE_4.27_src\Engine\Build\BatchFiles\Build.bat`" UE4Editor Win64 Development -WaitMutex -FromMsBuild > `"$log`" 2>&1"
+} finally {
+    if ($null -ne $bcfgBackup) { [IO.File]::WriteAllText($bcfg, $bcfgBackup) }
+}
 $errs = (Select-String -Path $log -Pattern 'error C|error LNK|LogCompile: Error|: error' -ErrorAction SilentlyContinue | Measure-Object).Count
 if ($errs -gt 0) {
     Write-Output "ПОМИЛКИ ЗБІРКИ: $errs"
@@ -73,10 +105,36 @@ if (-not (Test-Path "$base.dll")) {
     throw 'перелінковка не дала DLL'
 }
 
+if ($NoInstall) {
+    Write-Output ('зібрано, не встановлено (-NoInstall): {0}' -f "$base.dll")
+    & "$MSVC\dumpbin.exe" /imports "$base.dll" 2>$null |
+        Select-String -Pattern '^\s{4}\S+\.dll' | ForEach-Object { '   ' + $_.Line.Trim() }
+    exit 0
+}
+
 Write-Output '=== 4. встановлення в модкіт ==='
 New-Item -ItemType Directory -Force -Path $DEST | Out-Null
-Copy-Item "$base.dll" $DEST -Force
-Copy-Item "$base.pdb" $DEST -Force -ErrorAction SilentlyContinue
+# Прибрати відкладені старі копії з попередніх -Stage, які вже ніхто не тримає.
+Get-ChildItem $DEST -Filter '*.old_*' -ErrorAction SilentlyContinue | ForEach-Object {
+    try { Remove-Item $_.FullName -Force -ErrorAction Stop } catch { }
+}
+$stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+foreach ($ext in @('dll', 'pdb')) {
+    $target = Join-Path $DEST "BrickRigsModKitSteam-BRMKBridge.$ext"
+    if (-not (Test-Path "$base.$ext")) { continue }
+    try {
+        Copy-Item "$base.$ext" $target -Force -ErrorAction Stop
+    } catch {
+        if (-not $Stage) { throw }
+        # Файл зайнятий редактором: перейменувати дозволено, перезаписати - ні.
+        Rename-Item $target "BrickRigsModKitSteam-BRMKBridge.$ext.old_$stamp" -Force
+        Copy-Item "$base.$ext" $target -Force
+        Write-Output "  $ext був зайнятий - стару копію перейменовано в .old_$stamp"
+    }
+}
+if ($editorRunning) {
+    Write-Output 'УВАГА: відкритий редактор досі працює зі СТАРОЮ DLL. Нові функції з''являться після його перезапуску.'
+}
 @'
 {
 	"BuildId": "1.0",

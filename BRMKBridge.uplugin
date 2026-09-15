@@ -1,9 +1,9 @@
 {
 	"FileVersion": 3,
 	"Version": 1,
-	"VersionName": "1.0",
+	"VersionName": "1.2",
 	"FriendlyName": "BRMK Bridge",
-	"Description": "Editor-only bridge that exposes Blueprint graph authoring to Python: paste/copy nodes as T3D, add member variables, compile blueprints. Fills the gap left by UE 4.27 Python, which exposes neither BlueprintEditorLibrary nor KismetEditorUtilities.",
+	"Description": "Editor-only bridge that exposes to Python what UE 4.27 Python lacks: Blueprint graph authoring (T3D paste/copy, variables, functions with parameters, reparenting), material graph reading, synchronous viewport capture and measurement, mesh vertex data and convex collision, particle and sound cue building, and since 1.2 instance components on placed actors, splines and spline meshes, editor foliage (InstancedFoliageActor), landscape splines and layout diagnostics against the modkit ABI.",
 	"Category": "Scripting",
 	"CreatedBy": "BRMK",
 	"CanContainContent": false,

@@ -31,6 +31,13 @@ public class BRMKBridge : ModuleRules
 			// Читання раніше знятого кадру: FImageUtils уміє лише стискати,
 			// розпаковує PNG саме цей модуль.
 			"ImageWrapper",
+			// Фоліедж (AInstancedFoliageActor, FFoliageInfo, FPotentialInstance)
+			// і ландшафтні сплайни (ULandscapeSplinesComponent, ApplySplines).
+			// Обидва модулі в модкіті побайтово збігаються за експортами зі
+			// стоковим 4.27, тому їхні класи безпечні на відміну від Engine.
+			// Кожен модуль тут МУСИТЬ бути і в MODULES у make_implibs.py.
+			"Foliage",
+			"Landscape",
 		});
 	}
 }

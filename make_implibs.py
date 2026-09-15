@@ -36,7 +36,11 @@ OUT = Path(r"E:/brmk_implib")
 # Out-Null, тож помилка виглядала як безпричинне «перелінковка не дала DLL».
 MODULES = ["Core", "CoreUObject", "Engine", "UnrealEd", "BlueprintGraph",
            "AssetTools", "EditorStyle", "GraphEditor", "Kismet",
-           "KismetCompiler", "Slate", "SlateCore", "ImageWrapper"]
+           "KismetCompiler", "Slate", "SlateCore", "ImageWrapper",
+           # Фоліедж і ландшафтні сплайни (2026-09-15). Експорти обох DLL
+           # модкіта збігаються зі стоковою збіркою 4.27 повністю
+           # (Foliage 374/374, Landscape 1036/1036), тож лінкуватися безпечно.
+           "Foliage", "Landscape"]
 
 EXPORT_RE = re.compile(r"^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)", re.M)
 

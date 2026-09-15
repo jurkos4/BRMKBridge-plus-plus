@@ -1,0 +1,89 @@
+{
+ "ok": true,
+ "steps": [
+  {
+   "ok": true,
+   "level": "L_LandTest",
+   "package": "/Game/BRMK_Scratch/L_LandTest",
+   "step": "load"
+  },
+  {
+   "count": 1,
+   "labels": [
+    "Landscape"
+   ],
+   "step": "proxies"
+  },
+  {
+   "ok": true,
+   "control_points": 61,
+   "segments": 57,
+   "before": [
+    58,
+    55
+   ],
+   "cp_names": [
+    "LandscapeSplineControlPoint_0",
+    "LandscapeSplineControlPoint_1",
+    "LandscapeSplineControlPoint_45"
+   ],
+   "spline_mesh_components": [
+    137,
+    139
+   ],
+   "height_before_center": -24353.90234375,
+   "height_before_east": -24265.625,
+   "target_z": -24053.90234375,
+   "step": "add_spline"
+  },
+  {
+   "ok": true,
+   "rc": 1,
+   "edit_layers": true,
+   "up_to_date_now": false,
+   "step": "apply"
+  },
+  {
+   "ok": true,
+   "up_to_date": true,
+   "center_after": -24053.125,
+   "east_after": -24265.625,
+   "center_moved_to_target": true,
+   "delta_center": 300.77734375,
+   "step": "heights_after"
+  },
+  {
+   "ok": true,
+   "found": 3,
+   "deleted": 5,
+   "control_points": 58,
+   "segments": 55,
+   "expected": [
+    58,
+    55
+   ],
+   "step": "delete_mine"
+  }
+ ],
+ "smc_before": 137,
+ "phase1": {
+  "cx": 0.0,
+  "cy": 0.0,
+  "target_z": -24053.90234375,
+  "z0": -24353.90234375,
+  "z1": -24265.625,
+  "cp_names": [
+   "LandscapeSplineControlPoint_0",
+   "LandscapeSplineControlPoint_1",
+   "LandscapeSplineControlPoint_45"
+  ],
+  "before": [
+   58,
+   55
+  ]
+ },
+ "seconds": 0.5,
+ "terrain_deformed": true,
+ "back_level": "TestLevel",
+ "seconds2": 3.1
+}

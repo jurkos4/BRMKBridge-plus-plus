@@ -1,7 +1,14 @@
 # BRMKBridge
 
-Редакторний плагін для **Brick Rigs ModKit** (Unreal Engine 4.27), який дає
-змогу створювати графи блюпринтів зі скрипта.
+Редакторний плагін для **Brick Rigs ModKit** (Unreal Engine 4.27), який
+відкриває Python те, чого в 4.27 немає: графи блюпринтів, граф матеріалу,
+синхронний знімок і замір, вершинні дані й опуклі колізії, частинки і звукові
+кʼю, а з версії **1.2** — компоненти на акторах рівня, сплайни, фоліедж,
+ландшафтні сплайни й діагностику розкладки класів.
+
+Версія плагіна — `1.2` (`BRMKBridge.uplugin`); `BRMKDiagTools.get_bridge_version()`
+віддає її разом із датою і часом збірки DLL, щоб стару DLL можна було відрізнити
+від свіжої без перевірки дат у теці.
 
 Модкітовий Python цього не вміє: у 4.27 немає ані `BlueprintEditorLibrary`,
 ані `KismetEditorUtilities`, а `UEdGraphPin` перестав бути `UObject` ще в 4.16,
@@ -264,6 +271,254 @@ T.get_vertex_color_stats(mesh, 0)   # [n, середнє, p01, p50, p99, min, ma
 проміжного JSON і кореляцією з растром, бо меш, який лежить у рівні, не можна
 було просто спитати.
 
+## Нове у 1.2: актори, сплайни, фоліедж, ландшафт, діагностика
+
+Зібрано і **перевірено живим редактором 2026-09-15** (`Tests/smoke_bridge.py`,
+`Tests/smoke_landscape.py` + `_phase2.py`; звіти поруч). Що саме перевірено:
+порожній актор і компонент-екземпляр (`DefaultSceneRoot|Instance`,
+`Spline|SplineComponent|Instance`), сплайн із 3 точок довжиною 2266 uu,
+2 сплайн-меші з колізією (промінь згори влучає в `Spline_SM001`), 5
+семплів уздовж, `clear_spline_meshes` → 0 лишилось; фоліедж: 5 явних + 20
+намальованих трасуванням (усі 20 на підлозі, z = 0.0; незалежна перевірка
+`FoliageStatistics.foliage_overlapping_box_count` = 20) + 8 уздовж сплайна,
+20 видалено в боксі; після збереження й перезавантаження рівня компоненти,
+3 точки сплайна і інстанси фоліеджу на місці. Ландшафт (копія Raceway з 58
+власними точками): +3 точки / +2 сегменти / +2 `USplineMeshComponent`,
+`apply_splines` у шар редагування (rc=1) через 8 с підняв центр рельєфу на
++300.8 см при цілі +300, `delete_control_points` прибрав рівно свої 5
+об'єктів (58/55 повернулись). Усе нижче прочитано в заголовках `Public/*.h`
+і коді `Private/*.cpp`. Спільні умовності ті самі:
+статичні `UFUNCTION` на `UBlueprintFunctionLibrary`, імена в Python —
+snake_case, **вихідні параметри приходять кортежем повернення**. Кожна
+мутувальна функція відкриває `FScopedTransaction`, тож Ctrl+Z у редакторі
+(або `ue_undo` з MCP) її відкочує; у командлеті транзакція — no-op.
+
+### `BRMKActorTools` — компоненти на розставлених акторах і сплайни
+
+```python
+A = unreal.BRMKActorTools
+a = A.spawn_empty_actor(transform, "Label", static_root=True, level=None)
+c = A.add_instance_component(actor, unreal.SplineComponent, "Spline", attach_to,
+                             relative_transform, inherit_mobility=True,
+                             unreal.ComponentMobility.STATIC, rerun_construction_scripts=True)
+A.remove_component_by_name(actor, "Spline")     # лише Instance; SCS, нативні й DefaultSceneRoot — відмова
+A.find_component_by_name(actor, "Spline")
+n, comps, info, world = A.list_components(actor)  # info[i] = "Name|Class|CreationMethod|AttachParent"
+A.destroy_actors([a1, a2])                      # EditorDestroyActor; лише в повному редакторі
+
+A.set_spline_points(spline, [unreal.Vector(...), ...], world_space=True, closed_loop=False, mark_edited=True)
+spec = unreal.BRMKSplineMeshSpec()              # mesh, material_override, forward_axis, scale (Vector2D),
+                                                # roll_degrees, up_dir, collision_profile, mobility,
+                                                # piece_length, tag, smooth_interp_roll_scale
+n, meshes = A.build_spline_meshes(spline, spec)
+A.clear_spline_meshes(spline, tag="None", only_attached_to_spline=True)
+xfs = A.sample_spline(spline, step, start, lateral, jitter_along, jitter_lateral,
+                      jitter_yaw_deg, scale_min, scale_max, seed, local=False)
+A.describe_spline(spline)                       # "points|length|closed"
+```
+
+Навіщо: Python 4.27 не може додати компонент на актора, що ВЖЕ стоїть у
+рівні — `unreal.Actor` не має `add_component` (`SubobjectDataSubsystem` — UE5),
+а компонент із `NewObject` не реєструється й не потрапляє в
+`InstanceComponents`, тож зникає при збереженні (заміряно на HISM трави
+Timberlands). `USplineComponent` і `USplineMeshComponent` самі по собі повністю
+скриптовані — бракувало лише «поставити на цього актора».
+`BRMKBlueprintTools.add_component` закриває ассети блюпринтів; ця бібліотека —
+акторів рівня.
+
+`add_instance_component` повторює гілку actor-instance з
+`SSCSEditor::AddNewComponent`: `Modify` → `NewObject(RF_Transactional)` →
+мобільність → attach → `AddInstanceComponent` → `OnComponentCreated` →
+`RegisterComponent`. Мобільність вирівнюється за батьком ДО прикріплення, бо
+`AttachToComponent` відмовляє Static-дитині під Movable-батьком і лише пише в
+лог. `list_components` — єдине місце, де з Python видно `CreationMethod`.
+
+`spawn_empty_actor` іде через `UWorld::SpawnActor`, не через стек розміщення
+в'юпорта, тому працює і в `-run=pythonscript`, де
+`EditorLevelLibrary.spawn_actor_from_class` валить редактор.
+
+`set_spline_points` ставить `bSplineHasBeenEdited`, щоб construction script
+блюпринта не скинув точки. `build_spline_meshes` чіпляє меші до сплайна з
+**одиничним** відносним трансформом — сплайн-локальні координати дорівнюють
+меш-локальним; тег у `ComponentTags` дає `clear_spline_meshes` зносити лише
+своє. `sample_spline` детермінований за `seed`; результат згодовується
+`BRMKFoliageTools.add_instances_from_transforms` або `hism.add_instances`.
+
+### `BRMKFoliageTools` — фоліедж редактора
+
+```python
+F = unreal.BRMKFoliageTools
+ifa = F.get_foliage_actor(world, create=True)         # world None = редакторний світ
+F.list_foliage_types(ifa)                             # ["TypePath|SourceMeshPath|InstanceCount|Initialized", ...]
+F.get_foliage_types(ifa)
+F.get_instance_count(ifa, ftype)                      # -1, якщо типу на акторі немає
+ft = F.create_foliage_type_asset("/Game/Foliage", "FT_Pine", mesh)   # знайти-або-створити, ЗБЕРЕЖЕНИЙ ассет
+F.add_foliage_type(ifa, ft)                           # ідемпотентно; повертає об'єкт-ключ
+F.add_instances_from_transforms(ifa, ft, [transform, ...], refresh=True)
+F.add_instances_by_trace(world, ft, [point, ...], trace_up=10000, trace_down=200000,
+                         allow_landscape=True, allow_static_mesh=True, allow_bsp=False,
+                         allow_foliage=False, check_radius=True, seed=0, refresh=True)
+F.add_instances_from_actors(ifa, ft, [actor, ...], use_mesh_component=True, destroy_actors=False, refresh=True)
+F.get_instance_transforms(ifa, ft, box, use_box=False)
+F.remove_instances_in_box(ifa, ft, box)
+F.remove_all_instances(ifa, ft, remove_type=False)
+F.run_procedural_foliage(volume.get_editor_property("procedural_component"), remove_existing=True)
+F.refresh_foliage(ifa, ftype_or_None)                 # синхронна перебудова дерева HISM
+```
+
+Навіщо: `unreal.InstancedFoliageActor` у 4.27 не має жодної функції, тож зі
+скрипта не можна ні додати, ні прочитати, ні зняти інстанс. HISM на
+блюпринт-акторі — не заміна: немає відсічення на тип і правил розкладки, а
+`consolidate_assets` його зносить. Справжній фоліедж — `AInstancedFoliageActor`
+на рівень з одним HISM на `UFoliageType`; зберігається з картою й малюється в
+готовій грі (імена класів є у `BrickRigsSteam-Win64-Shipping.exe`).
+
+**Кожна зміна йде через `FFoliageInfo` у `Foliage.dll`, ніколи через HISM
+напряму:** модкіт додав `UInstancedStaticMeshComponent::AddInstance` параметр
+`BodyIndex`, а таблиця віртуальних методів `UPrimitiveComponent` зсунута.
+Експорти `Foliage.dll` у модкіті збігаються зі стоковими повністю
+(374/374) — тому лінкуватися до неї безпечно.
+
+`create_foliage_type_asset` призначає меш через шлях зміни властивості
+редактора (габарити, guid, повідомлення завантаженим фоліедж-акторам) і
+ніколи не робить rename-and-recreate: актор, що ключує старий об'єкт,
+втратив би всі інстанси при завантаженні. `add_foliage_type` замість
+`AddMesh()`: той не ідемпотентний — на другому виклику `check()` кладе
+редактор.
+
+`add_instances_by_trace` — те саме, що пензель режиму Foliage: трасування
+`FoliageTrace` з фільтром поверхонь, потім `FPotentialInstance::PlaceInstance`
+(align to normal, випадкові yaw і масштаб, Z-зсув, правила висоти, нахилу й
+радіуса типу, перевірка колізії). Інстанс іде у фоліедж-актор **того рівня,
+якому належить влучена поверхня** (`Base->GetComponentLevel()`). Маски
+вершинного кольору й ваги шарів ландшафту **не відтворені** — типи, що на них
+покладаються, лягають без цього фільтра. У лог іде `N placed, M without
+surface, K rejected by type rules`. `add_instances_from_actors` бере трансформ
+із першого `StaticMeshComponent`, бо у `BP_BreakableProp` меш стоїть на 90°
+від кореня; `destroy_actors` — лише в повному редакторі.
+
+### `BRMKLandscapeTools` — ландшафтні сплайни
+
+```python
+L = unreal.BRMKLandscapeTools
+proxies = L.find_landscape_proxies()                    # ландшафт і стрімінгові проксі
+L.get_or_create_splines_component(proxy)
+spec = unreal.BRMKLandscapeMeshSpec()                   # mesh, scale, forward_axis, up_axis,
+                                                        # scale_to_width, center_h, center_adjust, material_overrides
+cps = L.add_spline(proxy, [unreal.Vector(...), ...], [spec, ...], half_width=200, side_falloff=200,
+                   end_falloff=200, layer_name="None", raise_terrain=True, lower_terrain=True,
+                   closed_loop=False, update_collision=True)
+L.get_control_points(proxy); L.get_segments(proxy)
+L.count_control_points(proxy); L.count_segments(proxy)
+L.delete_control_points(proxy, cps)                    # лише СВОЇ точки + їхні сегменти (Raceway має 58 власних!)
+L.delete_all_splines(proxy)                             # УСІ сплайни карти; рельєф, уже застосований на класичному ландшафті, НЕ повертається
+rc = L.apply_splines(proxy, edit_layer_name="None")     # 0 синхронно (класичний, в один бік); 1 у чергу шару;
+                                                        # -2 немає LandscapeInfo, -3 немає сплайнів, -4 немає шару, -5 apply впав
+L.has_layers_content(proxy); L.is_landscape_up_to_date(proxy)
+L.ensure_splines_reserved_layer(proxy, "Splines")       # лише edit layers: індекс шару або -1
+L.has_layer_info(proxy, "Road")                         # чи призначено layer-info з таким іменем
+z = L.get_height_at_location(proxy, unreal.Vector(x, y, 0))   # bool + один out: Python віддає значення або None (поза ландшафтом)
+L.show_spline_editor_mesh(proxy, True)
+```
+
+Навіщо: Python 4.27 бачить у `ULandscapeSplinesComponent` один метод і не
+може створити ні контрольної точки, ні сегмента — масиви protected із
+friend-доступом, а інструмент сплайнів редактора (`FLandscapeToolSplines`)
+локальний для `LandscapeEditor`. Усе потрібне досяжне з рантаймового модуля
+`Landscape`, чиї експорти в модкіті збігаються зі стоковими 4.27 повністю
+(1036/1036). `add_spline` будує точки й сегменти так само, як
+`FLandscapeToolSplines::AddControlPoint/AddSegment`; `layer_name` малює
+ваговий шар лише коли на ландшафті є layer-info з таким іменем
+(`has_layer_info`).
+
+`apply_splines` на класичному ландшафті — `ULandscapeInfo::ApplySplines`,
+синхронно і **в один бік**; на ландшафті з шарами редагування —
+`UpdateLandscapeSplines` у зарезервований шар (інакше названий, інакше
+перший), розв'язується наступними тіками (`is_landscape_up_to_date`).
+Зарезервований шар (`ensure_splines_reserved_layer`) робить повторний apply
+заміною, а не накопиченням. `FLandscapeSplineMeshEntry` не `BlueprintType`,
+тому UHT відкидає його в сигнатурі — звідси дзеркало `FBRMKLandscapeMeshSpec`.
+
+**Заміряно на живому редакторі:** `FBodyInstance` у модкіті на 80 байт
+більший (400 → 480), тож `ULandscapeSplineControlPoint` 784 → 864 і
+`ULandscapeSplineSegment` 728 → 880, а `FLandscapeSplineSegmentConnection` —
+**56 байт замість 24** (Fluppisoft розширив структуру з'єднання). Тому жодне
+поле точки чи сегмента не пишеться за зміщенням: усі — через `FProperty`
+(`Location`, `Width`, `ConnectedSegments`, `Connections[i].ControlPoint /
+SocketName / TangentLen`, `SplineMeshes` через `FScriptArrayHelper`). Перша
+версія з прямим записом `Connections` була б тихою порчею пам'яті — її
+зупинила перевірка розміру структури, яка тепер лишилась як запобіжник для
+`FLandscapeSplineConnection` (єдина, що копіюється як значення). З Python
+властивості точок (`width`, `location`...) **не читаються** —
+«protected and cannot be read» — бо вони `EditAnywhere` без
+`BlueprintReadWrite`; тримай те, що повернув `add_spline`, і питай C++.
+
+ABI в цьому файлі: `ULandscapeSplineControlPoint` / `Segment` — прямі
+нащадки `UObject`, тож їхні редакторські віртуали (`UpdateSplinePoints`,
+`AutoCalcRotation`) кличуться через таблицю — вони `MinimalAPI`, не
+експортовані, але таблиця `CoreUObject` в модкіті не змінена.
+`ULandscapeSplinesComponent` — нащадок `UPrimitiveComponent` зі зсунутою
+таблицею: жоден його віртуал не викликається, protected-масиви читаються
+рефлексією. `ALandscapeProxy` — `AActor`: без некваліфікованих віртуалів
+(`GetLandscapeActor`, `HasLayersContent`), без читання членів за зміщенням
+(`SplineComponent` через рефлексію, `LandscapeActor` через `ULandscapeInfo`).
+
+### `BRMKDiagTools` — проби розкладки класів
+
+```python
+D = unreal.BRMKDiagTools
+D.check_class_layouts()          # ["Class|compiled|runtime|OK" або "...|MISMATCH", ..., "MISMATCHES|n"]
+D.count_layout_mismatches()      # 0 = кожне зміщення члена, яке використовує плагін, надійне
+D.get_property_offset(unreal.Actor.static_class(), "RootComponent")   # байт або -1
+D.get_bridge_version()           # "1.2.0" плюс дата й час збірки — щоб відрізнити стару DLL від свіжої
+D.list_bridge_libraries()        # кожен клас BRMK* у редакторі з кількістю функцій
+```
+
+Навіщо: модкіт — ліцензійна збірка 4.27, у якої модуль `Engine` відрізняється
+від стокового приблизно сотнею експортів, і серед відмінностей — нові
+віртуальні функції. Віртуал, доданий посередині класу, зсуває всі наступні
+слоти таблиці; член, доданий будь-де, зсуває всі наступні зміщення. Код,
+скомпільований під стокові заголовки, читає не те поле або стрибає не в ту
+функцію, а помилка — access violation без повідомлення, або тихо хибні дані.
+
+Довести цілість таблиці віртуальних методів проба не може, але РОЗМІР класу
+порівняти дешево: `sizeof(T)`, зашитий у DLL, проти
+`UStruct::GetStructureSize()` того самого `UClass` у живому редакторі. Рівні
+розміри роблять доданий член малоймовірним; розбіжність — доказ, що читання
+членів цього класу з плагіна небезпечне. Пробуються 30 класів (від `UObject`
+і `AActor` до `ALandscape`, `UFoliageType`, `UBlueprint`) і 3 структури
+(`FHitResult`, `FBodyInstance`, `FTransform`). **`check_class_layouts()`
+запускати після кожної перезбірки** — і читати відповідь перш ніж довіряти
+будь-якому інлайновому аксесору. З MCP це `ue_diag`.
+
+## Пастки Python, спіймані на живій перевірці 1.2
+
+* **Конструктори структур не беруть аргументів.** `unreal.FloatInterval(0.5, 1.5)`
+  і `unreal.Int32Interval(1, 2)` дають `TypeError: call() takes at most 0
+  arguments`; правильно `iv = unreal.FloatInterval(); iv.set_editor_property("min", 0.5)`.
+  `unreal.Box(min, max)` при цьому працює.
+* **`bool` + один out-параметр** повертає САМЕ значення або `None`, а не
+  кортеж (`get_height_at_location`, як і `get_level_viewport_camera_info`).
+* `EditorAssetLibrary.duplicate_asset` для карти повертає `None`; копія рівня
+  робиться через `EditorLoadingAndSavingUtils.save_map(world, new_path)`.
+* `EditorLevelLibrary.new_level` на наявному шляху повертає `False` і нічого
+  не робить — вантажити й чистити.
+* `destroy_actor` не зносить `InstancedFoliageActor` — інстанси переживають
+  «очистку» рівня; прибирати через `remove_all_instances`.
+
+## Відома проблема: краш редактора в простої
+
+Тричі за день (21:02, 21:10, 21:24) редактор падав у ПРОСТОЇ — за 8 хв, 18 с і
+6 хв після останньої Python-команди, без нових команд у лозі:
+`Assertion failed: Count>0 [UnrealType.h:3302]` у
+`FScriptArrayHelper::AddUninitializedValues`, стек через `python37.dll` і
+`BrickRigsModKitSteam-PythonScriptPlugin.dll`. Перший раз — у редакторі зі
+СТАРОЮ DLL моста, тож міст не причина; це щось відкладене в Python-плагіні
+модкіта (збирач сміття або тік). Збережене жодного разу не постраждало.
+Страховка: зберігати після кожного кроку і не тримати відкритий редактор
+«про запас» — конвеєр FlatOut і так перезапускає його перед кожною сценою.
+Дампи: `Saved/Logs/unreal-v0-2026.09.15-*.dmp`.
+
 ## Дефекти, виправлені після розбору коду
 
 Три речі, які код робив не так, як обіцяв. Жодна з них не давала помилки — саме
@@ -330,7 +585,7 @@ V.measure_regions(rects, False, mean, p10, p50, p90)        # TypeError
 канал **Python Remote Execution**, ним же користується `@runreal/unreal-mcp`).
 Два налаштування самого редактора впливають на це напряму.
 
-### ОБОВ'ЯЗКОВО: зняти «Use Less CPU when in Background»
+### Зняти «Use Less CPU when in Background» (уже в конфігу проєкту)
 
 `Editor Preferences -> General -> Performance -> Use Less CPU when in Background`
 (у конфігу — `bThrottleCPUWhenNotForeground` у секції
@@ -354,6 +609,14 @@ V.measure_regions(rects, False, mean, p10, p50, p90)        # TypeError
 | знімків вдалося | 0 з 3 | **3 з 3** |
 | час на знімок | не виходив | 5 с |
 | відповідь каналу | тиша 45 с | 6 с |
+
+Це вже стоїть у `BrickRigs/Config/DefaultEditorSettings.ini` (див. нижче).
+Якщо при вимкненому налаштуванні канал усе одно мовчить, причина інша, і
+обидві заміряні: **згорнуте вікно** (не малює й не тікає взагалі, див. «Межа,
+яку не обійти») або **редактор виконує довгу команду іншого клієнта** —
+`PythonScriptRemoteExecution` тримає одне командне з'єднання і виконує
+команди синхронно в ігровому потоці, тож новий клієнт не дочекається
+зворотного підключення, доки та команда не завершиться.
 
 **Console-змінні тут не допоможуть, не витрачайте на них час.**
 `t.IdleWhenNotForeground` і `Slate.bAllowThrottling` у модкіті й так `0`
@@ -475,6 +738,8 @@ Python-API саме вашої збірки модкіта** з типами а�
     AActor::PreNetReceiveSubobjects     є лише в модкіті, віртуальна
     USceneComponent::MoveComponent      на один параметр більше
     UPrimitiveComponent::WeldTo         віртуальна + зайвий параметр
+    UPrimitiveComponent::SyncComponentToRBPhysics   віртуальна
+    UInstancedStaticMeshComponent::AddInstance      зайвий int32 BodyIndex
 
 Нові віртуальні функції зсувають таблицю віртуальних методів: наш клас
 скомпільований під стокову розкладку, рушій викликає метод за індексом і
@@ -492,6 +757,48 @@ Python-API саме вашої збірки модкіта** з типами а�
 Звідси головний висновок: **ігрова логіка має жити в блюпринті мода, а не в
 C++.** Мод пакується як контент, тож стороння DLL у нього все одно не поїде.
 Плагін лишається інструментом авторства.
+
+## Правила ABI для коду плагіна
+
+Виведені з тієї самої розбіжності експортів і застосовані в усіх бібліотеках
+1.2 (`BRMKActorTools.h`, `BRMKFoliageTools.h`, `BRMKLandscapeTools.h`,
+`BRMKDiagTools.h`). Модкіт додав віртуальні функції в `AActor`
+(`CanBeDamaged`, `PreNetReceiveSubobjects`) і `UPrimitiveComponent`
+(`SyncComponentToRBPhysics`, родина `WeldTo`), тож слоти таблиці віртуальних
+методів у кожного віртуала, оголошеного цими класами та їхніми нащадками,
+зсунуті. Звідси:
+
+* **Віртуали таких класів кличуться з кваліфікацією класу** — прямий виклик
+  експортованого символу, ніколи через таблицю:
+  `Actor->AActor::RerunConstructionScripts()`,
+  `SM->UStaticMeshComponent::SetStaticMesh()`,
+  `Landscape->ALandscape::HasLayersContent()` — або через рефлексію.
+* **Члени `AActor` / `USceneComponent` / `UActorComponent` читаються через
+  `FindFProperty`**, ніколи через `FORCEINLINE`-аксесори, що запікають
+  зміщення: `GetRootComponent`, `GetOwner`, `GetComponentTransform`,
+  `IsRegistered`, `GetAttachParent`. Приклад у `BRMKActorTools.cpp`:
+  `RootComponent`, `AttachParent`, `Mobility`, `CreationMethod`,
+  `ComponentTags` — усі через властивість.
+* **`USceneComponent::SetRelativeLocationAndRotation` / `MoveComponent`
+  отримали зайвий параметр**, тож інлайнові обгортки `SetRelativeLocation`,
+  `SetRelativeRotation`, `AddRelativeLocation` не лінкуються (`LNK2019`).
+  Використовуються лише `SetRelativeTransform`, `SetWorldTransform`,
+  `AttachToComponent`.
+* **`UInstancedStaticMeshComponent::AddInstance` отримав `int32 BodyIndex`**
+  (у Python-стабі: `add_instance(instance_transform, body_index=-1)`), тому
+  жодна правка HISM фоліеджу не йде через компонент — усе через
+  `FFoliageInfo` у `Foliage.dll`.
+* **`Foliage.dll` і `Landscape.dll` за експортами збігаються зі стоковим 4.27
+  повністю** (374/374 і 1036/1036, звірено `dumpbin /exports` у
+  `make_implibs.py`) — саме тому лінкуватися до них і кликати їхні класи
+  безпечно, на відміну від `Engine`.
+* **`ULandscapeSplineControlPoint` / `ULandscapeSplineSegment` — прямі
+  нащадки `UObject`**, тож їхні `MinimalAPI`, не експортовані віртуали можна
+  кликати через таблицю: таблиця `CoreUObject` в модкіті не змінена.
+* **`BRMKDiagTools.check_class_layouts()` після кожної перезбірки.** Вона
+  порівнює `sizeof()` класу, скомпільований у DLL, із розміром класу в живому
+  редакторі; `MISMATCH` — доказ, що читати члени цього класу за зміщенням із
+  плагіна не можна.
 
 ## Збірка
 
@@ -512,15 +819,26 @@ C++.** Мод пакується як контент, тож стороння DL
   лише в процес збірки.
 
 **`MODULES` у `make_implibs.py` мусить збігатися з залежностями в
-`BRMKBridge.Build.cs`.** Додаси модуль у `Build.cs` і забудеш тут — компіляція
+`BRMKBridge.Build.cs`** (з 2026-09-15 там також `Foliage` і `Landscape`). Додаси модуль у `Build.cs` і забудеш тут — компіляція
 пройде ЧИСТО, а лінкування впаде з `LNK1181: cannot open input file`. До того
 ж `build.ps1` ховав вивід лінкера в `Out-Null`, тож видно було лише
 «перелінковка не дала DLL» — найменш корисне речення з можливих. Тепер вивід
 показується, і на `LNK1181` скрипт прямо каже, що робити.
 
 Далі `build.ps1` робить усе: синхронізує сирці в дерево рушія, збирає,
-перелінковує під імена модкіта і встановлює. Редактор при цьому мусить бути
-закритий — він тримає DLL.
+перелінковує під імена модкіта і встановлює. Три ключі:
+
+| ключ | що робить |
+|---|---|
+| `-Stage` | встановити при **відкритому** редакторі. Windows не дає перезаписати завантажену DLL, але дає її перейменувати: стара стає `*.old_<час>`, нова лягає на її місце. Поточний редактор далі працює зі старою (вона вже відображена в пам'ять), наступний запуск бере нову; старі копії прибираються при наступній збірці, коли вже вільні |
+| `-NoInstall` | зібрати й перелінкувати, нічого не встановлювати — DLL лишається в `E:\brmk_out`, у виводі — її таблиця імпорту |
+| `-MaxProc N` | тимчасово знизити `MaxProcessorCount` UBT у `BuildConfiguration.xml` (типово 8) і повернути після збірки. Потрібно, коли відкритий редактор тримає 13 ГБ і вісім `cl.exe` зі спільними PCH вичерпують пам'ять |
+
+Без `-Stage` чи `-NoInstall` при відкритому редакторі скрипт відмовляється
+стартувати — редактор тримає DLL. Редактор, отже, закривати не треба; але
+нову DLL він бере лише при старті, тож після збірки його треба
+**перезапустити**, а потім звірити `BRMKDiagTools.get_bridge_version()` (час
+збірки) і `check_class_layouts()`.
 
 - **UHT-помилки не є `error C…`.** Кожна `UPROPERTY` у структурі, видимій
   редактору/Blueprint, у плагіні, що живе в дереві рушія, мусить мати

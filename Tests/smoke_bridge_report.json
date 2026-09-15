@@ -1,0 +1,161 @@
+{
+ "ok": true,
+ "seconds": 0.3,
+ "steps": [
+  {
+   "step": "diag",
+   "ok": true,
+   "version": "BRMKBridge 1.2.0 built Sep 15 2026 21:23:33",
+   "libraries": [
+    "BRMKActorTools|11",
+    "BRMKBlueprintTools|21",
+    "BRMKDiagTools|5",
+    "BRMKFoliageTools|14",
+    "BRMKLandscapeTools|16",
+    "BRMKMaterialTools|10",
+    "BRMKMeshTools|8",
+    "BRMKParticleTools|3",
+    "BRMKSoundTools|3",
+    "BRMKViewportTools|4"
+   ],
+   "mismatches": [
+    "UPrimitiveComponent|1248|1328|MISMATCH",
+    "UMeshComponent|1280|1376|MISMATCH",
+    "UStaticMeshComponent|1488|1568|MISMATCH",
+    "UInstancedStaticMeshComponent|1696|1776|MISMATCH",
+    "UHierarchicalInstancedStaticMeshComponent|1936|2016|MISMATCH",
+    "USplineComponent|1552|1632|MISMATCH",
+    "USplineMeshComponent|1632|1712|MISMATCH",
+    "UFoliageType|1096|1184|MISMATCH",
+    "UFoliageType_InstancedStaticMesh|1128|1216|MISMATCH",
+    "ULandscapeSplinesComponent|1568|1648|MISMATCH",
+    "ULandscapeSplineControlPoint|784|864|MISMATCH",
+    "ULandscapeSplineSegment|728|880|MISMATCH",
+    "ALandscapeProxy|2120|2208|MISMATCH",
+    "ALandscape|2448|2544|MISMATCH",
+    "FBodyInstance|400|480|MISMATCH"
+   ],
+   "layouts": [
+    "UObject|48|48|OK",
+    "AActor|760|760|OK",
+    "AStaticMeshActor|776|776|OK",
+    "UActorComponent|192|192|OK",
+    "USceneComponent|560|560|OK",
+    "UPrimitiveComponent|1248|1328|MISMATCH",
+    "UMeshComponent|1280|1376|MISMATCH",
+    "UStaticMeshComponent|1488|1568|MISMATCH",
+    "UInstancedStaticMeshComponent|1696|1776|MISMATCH",
+    "UHierarchicalInstancedStaticMeshComponent|1936|2016|MISMATCH",
+    "USplineComponent|1552|1632|MISMATCH",
+    "USplineMeshComponent|1632|1712|MISMATCH",
+    "AInstancedFoliageActor|1400|1400|OK",
+    "UFoliageType|1096|1184|MISMATCH",
+    "UFoliageType_InstancedStaticMesh|1128|1216|MISMATCH",
+    "UProceduralFoliageComponent|240|240|OK",
+    "ULandscapeSplinesComponent|1568|1648|MISMATCH",
+    "ULandscapeSplineControlPoint|784|864|MISMATCH",
+    "ULandscapeSplineSegment|728|880|MISMATCH",
+    "ALandscapeProxy|2120|2208|MISMATCH",
+    "ALandscape|2448|2544|MISMATCH",
+    "UStaticMesh|992|992|OK",
+    "UMaterial|3704|3704|OK",
+    "UMaterialInstanceConstant|1472|1472|OK",
+    "UBlueprint|1240|1240|OK",
+    "UWorld|2240|2240|OK",
+    "ULevel|2000|2000|OK",
+    "UParticleSystem|392|392|OK",
+    "USoundCue|1480|1480|OK",
+    "UTexture2D|1040|1040|OK",
+    "FHitResult|144|144|OK",
+    "FBodyInstance|400|480|MISMATCH",
+    "FTransform|48|48|OK",
+    "FWorldContext|656|656|OK",
+    "MISMATCHES|15"
+   ],
+   "seconds": 0.0
+  },
+  {
+   "step": "level",
+   "ok": true,
+   "level": "L_BridgeSmoke",
+   "floor": "SmokeFloor",
+   "seconds": 0.12
+  },
+  {
+   "step": "actor",
+   "ok": true,
+   "components_after": [
+    "DefaultSceneRoot|SceneComponent|Instance|",
+    "Spline|SplineComponent|Instance|DefaultSceneRoot"
+   ],
+   "actor_location": [
+    1000.0,
+    0.0,
+    0.0
+   ],
+   "same_world": true,
+   "selected_after_spawn": [
+    "SmokeActor"
+   ],
+   "seconds": 0.01
+  },
+  {
+   "step": "spline",
+   "ok": true,
+   "describe": "3|2266.5|0",
+   "built": 2,
+   "sm_rows": [
+    "Spline_SM000|SplineMeshComponent|Instance|Spline",
+    "Spline_SM001|SplineMeshComponent|Instance|Spline"
+   ],
+   "samples": 5,
+   "trace_hit_component": "Spline_SM001",
+   "cleared": 2,
+   "left_after_clear": [],
+   "seconds": 0.0
+  },
+  {
+   "step": "foliage",
+   "ok": true,
+   "type": "/Game/BRMK_Scratch/FT_SmokeCube",
+   "saved": true,
+   "count_before": 10,
+   "added": 5,
+   "after_add": 15,
+   "painted": 20,
+   "after_paint": 35,
+   "hism_box_count": 20,
+   "transforms_in_box": 20,
+   "z_range": [
+    0.0,
+    0.0
+   ],
+   "along_sampled": 8,
+   "along_placed": 8,
+   "after_along": 43,
+   "removed": 20,
+   "after_remove": 23,
+   "types": [
+    "/Game/BRMK_Scratch/FT_SmokeCube.FT_SmokeCube|/Engine/BasicShapes/Cone.Cone|43|1"
+   ],
+   "seconds": 0.06
+  },
+  {
+   "step": "landscape",
+   "ok": true,
+   "skipped": "у scratch-рівні немає ландшафту; перевіряти на карті з Landscape",
+   "seconds": 0.0
+  },
+  {
+   "step": "persist",
+   "ok": true,
+   "components_after_reload": [
+    "DefaultSceneRoot|SceneComponent|Instance|",
+    "Spline|SplineComponent|Instance|DefaultSceneRoot"
+   ],
+   "spline_points": 3,
+   "foliage_after_reload": 23,
+   "seconds": 0.16
+  }
+ ]
+}
