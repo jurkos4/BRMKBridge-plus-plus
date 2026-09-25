@@ -28,14 +28,14 @@ public class BRMKBridge : ModuleRules
 			"SlateCore",
 			"EditorStyle",
 			"AssetTools",
-			// Читання раніше знятого кадру: FImageUtils уміє лише стискати,
-			// розпаковує PNG саме цей модуль.
+			// Reading a previously captured frame: FImageUtils only compresses;
+			// it is this module that decodes PNG.
 			"ImageWrapper",
-			// Фоліедж (AInstancedFoliageActor, FFoliageInfo, FPotentialInstance)
-			// і ландшафтні сплайни (ULandscapeSplinesComponent, ApplySplines).
-			// Обидва модулі в модкіті побайтово збігаються за експортами зі
-			// стоковим 4.27, тому їхні класи безпечні на відміну від Engine.
-			// Кожен модуль тут МУСИТЬ бути і в MODULES у make_implibs.py.
+			// Foliage (AInstancedFoliageActor, FFoliageInfo, FPotentialInstance)
+			// and landscape splines (ULandscapeSplinesComponent, ApplySplines).
+			// In the ModKit both modules match stock 4.27 byte for byte in their
+			// exports, so their classes are safe, unlike those of Engine.
+			// Every module here MUST also be in MODULES in make_implibs.py.
 			"Foliage",
 			"Landscape",
 		});

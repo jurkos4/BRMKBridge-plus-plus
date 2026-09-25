@@ -1,22 +1,22 @@
-"""make_implibs.py - імпортні бібліотеки з DLL модкіта.
+"""make_implibs.py - import libraries from the ModKit's DLLs.
 
-Навіщо. Плагін збирається проти рушія на E:, тому в таблиці імпорту стоїть
-UE4Editor-Core.dll, якого в модкіті немає. Ім'я DLL береться з імпортної
-бібліотеки, тож ми робимо власні - прямо з модкітових DLL.
+Why. The plugin is built against the engine on E:, so its import table lists
+UE4Editor-Core.dll, which the ModKit does not have. The DLL name comes from the
+import library, so we make our own - straight from the ModKit's DLLs.
 
-ГОЛОВНА ТОНКІСТЬ: змінні треба позначати як DATA, інакше лінкер зробить із
-них перехідник і читання впаде. Але визначати їх наївним пошуком "@@3" не
-можна: у мангленні MSVC цифри після @@ трапляються ще й як ЗВОРОТНІ
-ПОСИЛАННЯ на повторювані типи параметрів. Наприклад
+THE MAIN SUBTLETY: variables must be marked as DATA, otherwise the linker makes
+a thunk out of them and the read crashes. But they cannot be found by a naive
+search for "@@3": in MSVC mangling, digits after @@ also occur as BACK
+REFERENCES to repeated parameter types. For example
 
     ?NotifyHit@AActor@@UEAAXPEAVUPrimitiveComponent@@PEAV1@0_NUFVector@@33AEBUFHitResult@@@Z
 
-містить "@@33", але це функція. Через таку помилку NotifyHit був позначений
-як дані, перехідник не згенерувався, і таблиця віртуальних функцій нашого
-актора не змогла знайти адресу.
+contains "@@33", but it is a function. Because of this mistake NotifyHit was
+marked as data, no thunk was generated, and the vtable of our actor could not
+find the address.
 
-ПРАВИЛЬНЕ ПРАВИЛО: маркер стоїть одразу після ПЕРШОГО "@@", яке завершує
-кваліфіковане ім'я. "3" там означає змінну, літера - функцію.
+THE CORRECT RULE: the marker sits right after the FIRST "@@", the one that ends
+the qualified name. A "3" there means a variable, a letter means a function.
 """
 import re
 import subprocess
@@ -30,25 +30,25 @@ LIB = MSVC / "lib.exe"
 KIT = Path(r"C:/BRMK/BrickRigs/Binaries/Win64")
 OUT = Path(r"E:/brmk_implib")
 
-# Список мусить збігатися з залежностями в BRMKBridge.Build.cs. Коли туди
-# додають модуль, а сюди ні, збірка КОМПІЛЮЄТЬСЯ чисто й падає аж на
-# перелінкуванні з LNK1181 — а `build.ps1` до сьогодні ховав вивід лінкера в
-# Out-Null, тож помилка виглядала як безпричинне «перелінковка не дала DLL».
+# The list must match the dependencies in BRMKBridge.Build.cs. When a module is
+# added there but not here, the build COMPILES cleanly and fails only at the
+# relink with LNK1181 - and `build.ps1` used to hide the linker output in
+# Out-Null, so the error looked like an unexplained "relink produced no DLL".
 MODULES = ["Core", "CoreUObject", "Engine", "UnrealEd", "BlueprintGraph",
            "AssetTools", "EditorStyle", "GraphEditor", "Kismet",
            "KismetCompiler", "Slate", "SlateCore", "ImageWrapper",
-           # Фоліедж і ландшафтні сплайни (2026-09-15). Експорти обох DLL
-           # модкіта збігаються зі стоковою збіркою 4.27 повністю
-           # (Foliage 374/374, Landscape 1036/1036), тож лінкуватися безпечно.
+           # Foliage and landscape splines (2026-09-15). The exports of both
+           # ModKit DLLs match the stock 4.27 build completely
+           # (Foliage 374/374, Landscape 1036/1036), so linking is safe.
            "Foliage", "Landscape"]
 
 EXPORT_RE = re.compile(r"^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)", re.M)
 
 
 def is_data(name):
-    """Чи є символ ЗМІННОЮ за правилами манглення MSVC."""
+    """Whether the symbol is a VARIABLE under the MSVC mangling rules."""
     if not name.startswith("?"):
-        return False          # C-подібне ім'я, вважаємо функцією
+        return False          # C-style name, treat it as a function
     i = name.find("@@")
     if i < 0:
         return False
@@ -62,7 +62,7 @@ def main():
     for m in MODULES:
         dll = KIT / ("BrickRigsModKitSteam-%s.dll" % m)
         if not dll.exists():
-            print("  %-16s НЕМА DLL" % m)
+            print("  %-16s NO DLL" % m)
             continue
         raw = subprocess.run([str(DUMPBIN), "/exports", str(dll)],
                              capture_output=True, text=True, errors="replace").stdout
@@ -83,10 +83,10 @@ def main():
                            capture_output=True, text=True, errors="replace")
         ok = libf.exists()
         total_data += ndata
-        print("  %-16s символів %6d   даних %5d   lib %s" % (m, len(names), ndata, ok))
+        print("  %-16s symbols %6d   data %5d   lib %s" % (m, len(names), ndata, ok))
         if not ok:
             print("      ", (r.stderr or r.stdout)[:200])
-    print("усього позначено даними:", total_data)
+    print("total marked as data:", total_data)
 
 
 main()

@@ -1,7 +1,7 @@
-# Проміжні файли збірки - відтворюються з сирців.
+# Intermediate build files - regenerated from the sources.
 Intermediate/
-# Символи налагодження: 40 МБ, посилаються на шляхи дерева рушія,
-# яке в репозиторій не входить.
+# Debug symbols: 40 MB, they reference paths in the engine tree,
+# which is not part of the repository.
 *.pdb
-# Відкладені копії DLL від staged-встановлення (build.ps1 -Stage); чистяться наступною збіркою.
+# Set-aside DLL copies from a staged install (build.ps1 -Stage); the next build cleans them up.
 *.old_*

@@ -1,20 +1,20 @@
-"""smoke_bridge.py — жива перевірка бібліотек BRMKBridge 1.2 у ВІДКРИТОМУ редакторі.
+"""smoke_bridge.py - live check of the BRMKBridge 1.2 libraries in the OPEN editor.
 
-Запуск через живий канал (редактор має бути перезапущений з новою DLL):
+Run through the live channel (the editor must be restarted with the new DLL):
 
     python C:/BRMK/brmk-claude-plugin/plugins/brmk/mcp/ue_live.py file C:/BRMK/BrickRigs/Plugins/BRMKBridge/Tests/smoke_bridge.py
 
-або через MCP: ue_exec {"file": "C:/BRMK/BrickRigs/Plugins/BRMKBridge/Tests/smoke_bridge.py"}.
+or through MCP: ue_exec {"file": "C:/BRMK/BrickRigs/Plugins/BRMKBridge/Tests/smoke_bridge.py"}.
 
-Що робить: створює ОКРЕМИЙ рівень /Game/BRMK_Scratch/L_BridgeSmoke (нічого в
-поточному рівні не чіпає, але поточний рівень при цьому ЗАКРИВАЄТЬСЯ — не
-запускати під час чужого прогону), кладе підлогу, і по черзі ганяє:
-діагностику розкладки, актор+компоненти, сплайн+меші, фоліедж (тип, add,
-paint, along_spline, transforms, remove), ландшафтні сплайни (лише якщо на
-рівні є ландшафт — у scratch його нема, тож ця частина позначається skip).
+What it does: creates a SEPARATE level /Game/BRMK_Scratch/L_BridgeSmoke (it does
+not touch the current level, but the current level gets CLOSED in the process -
+do not run it during someone else's run), lays a floor, and runs in turn:
+layout diagnostics, actor+components, spline+meshes, foliage (type, add,
+paint, along_spline, transforms, remove), landscape splines (only if the
+level has a landscape - there is none in scratch, so this part is marked skip).
 
-Кожен крок ЧИТАЄ НАЗАД те, що записав. Звіт — JSON у RESULT і у файлі
-Tests/smoke_bridge_report.json. `ok` рахується з перевірок, не ставиться в кінці.
+Every step READS BACK what it wrote. Report: JSON in RESULT and in the file
+Tests/smoke_bridge_report.json. `ok` is computed from checks, not set at the end.
 """
 import json
 import time
@@ -65,15 +65,15 @@ def level():
     ok = bool(ET.new_level(LEVEL))
     w = ET.get_editor_world()
     if not ok:
-        # рівень уже існує з попереднього прогону: new_level відмовляє;
-        # вантажимо його, чистимо акторів і працюємо в ньому - тест ідемпотентний
+        # the level already exists from a previous run: new_level refuses;
+        # load it, clear the actors and work in it - the test is idempotent
         if w is None or w.get_name() != "L_BridgeSmoke":
             ET.load_level(LEVEL)
             w = ET.get_editor_world()
         for a in list(ET.get_all_level_actors()):
             ET.destroy_actor(a)
         ok = w is not None and w.get_name() == "L_BridgeSmoke" and len(ET.get_all_level_actors()) == 0
-    # Підлога: куб рушія, розтягнутий у плиту 200 м × 200 м, товщиною 1 м.
+    # Floor: the engine cube stretched into a 200 m x 200 m slab, 1 m thick.
     cube = EA.load_asset("/Engine/BasicShapes/Cube")
     floor = ET.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, -50), unreal.Rotator())
     floor.set_actor_label("SmokeFloor")
@@ -99,10 +99,10 @@ def actor():
     n2, comps2, info2, xf2 = A.list_components(a)
     info2 = [str(i) for i in info2]
     spl_ok = any(i.startswith("Spline|SplineComponent|Instance|DefaultSceneRoot") for i in info2)
-    # компонент видно і штатним Python
+    # the component is visible to stock Python as well
     py_sees = any(c.get_name() == "Spline" for c in a.get_components_by_class(unreal.SplineComponent))
     loc = a.get_actor_location()
-    # актор мусить жити у ТОМУ Ж світі, що й редакторський (FWorldContext::World() інлайновий)
+    # the actor must live in the SAME world as the editor's (FWorldContext::World() is inline)
     same_world = a.get_world() == ET.get_editor_world()
     selected = [x.get_actor_label() for x in ET.get_selected_level_actors()]
     return {"ok": a is not None and root_ok and spl is not None and spl_ok and py_sees
@@ -131,7 +131,8 @@ def spline():
     info3 = [str(i) for i in info3]
     sm_rows = [i for i in info3 if "|SplineMeshComponent|Instance|Spline" in i]
     samples = list(A.sample_spline(s, 500.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1, False))
-    # промінь згори в середину першого сегмента має влучити в SplineMesh
+    # a ray from above at half the spline length (near the joint of the two
+    # segments) must hit a SplineMesh
     mid = s.get_location_at_distance_along_spline(float(length) * 0.5, unreal.SplineCoordinateSpace.WORLD)
     hit = unreal.SystemLibrary.line_trace_single(ET.get_editor_world(),
                                                  unreal.Vector(mid.x, mid.y, mid.z + 500),
@@ -157,12 +158,12 @@ def foliage():
     ft = F.create_foliage_type_asset(FOLIAGE_DIR, "FT_SmokeCube", EA.load_asset("/Engine/BasicShapes/Cone"))
     ft.set_editor_property("align_to_normal", True)
     ft.set_editor_property("random_yaw", True)
-    # Структури в цьому Python не беруть аргументів конструктора: FloatInterval(0.5, 1.5) -> TypeError.
+    # Structs in this Python take no constructor arguments: FloatInterval(0.5, 1.5) -> TypeError.
     iv = unreal.FloatInterval(); iv.set_editor_property("min", 0.5); iv.set_editor_property("max", 1.5)
     ft.set_editor_property("scale_x", iv)
     ft.set_editor_property("radius", 0.0)
     saved = bool(EA.save_loaded_asset(ft))
-    before = F.get_instance_count(ifa, ft)          # -1: типу ще немає на акторі
+    before = F.get_instance_count(ifa, ft)          # -1: type not on the actor yet
     xfs = []
     for i in range(5):
         t = unreal.Transform()
@@ -173,13 +174,13 @@ def foliage():
     pts = [unreal.Vector(-2000 + i * 150, 2000 + (i % 3) * 150, 0) for i in range(20)]
     n_paint = F.add_instances_by_trace(W, ft, pts, 1000.0, 5000.0, True, True, False, False, True, 7, True)
     after_paint = F.get_instance_count(ifa, ft)
-    # незалежна перевірка ЧЕРЕЗ ДЕРЕВО HISM: FoliageStatistics рахує з рендер-даних
+    # independent check VIA THE HISM TREE: FoliageStatistics counts from render data
     box = unreal.Box(unreal.Vector(-3000, 1500, -500), unreal.Vector(3000, 3000, 2000))
     stat_box = unreal.FoliageStatistics.foliage_overlapping_box_count(W, EA.load_asset("/Engine/BasicShapes/Cone"), box)
     xf_back = list(F.get_instance_transforms(ifa, ft, box, True))
     z_min = min(t.translation.z for t in xf_back) if xf_back else None
     z_max = max(t.translation.z for t in xf_back) if xf_back else None
-    # вздовж сплайна
+    # along the spline
     A = unreal.BRMKActorTools
     a = next(x for x in ET.get_all_level_actors() if x.get_actor_label() == "SmokeActor")
     s = a.get_component_by_class(unreal.SplineComponent)
@@ -189,8 +190,8 @@ def foliage():
     types = [str(x) for x in F.list_foliage_types(ifa)]
     removed = F.remove_instances_in_box(ifa, ft, box)
     after_remove = F.get_instance_count(ifa, ft)
-    # Очікування ВІДНОСНІ до стану до тесту: у повторному прогоні IFA з минулими
-    # інстансами переживає чистку акторів (його не зносить destroy_actor).
+    # Expectations are RELATIVE to the pre-test state: on a repeat run, the IFA
+    # with old instances survives the actor cleanup (not removed by destroy_actor).
     base = max(before, 0)
     return {"ok": ifa is not None and ft is not None and saved and n_add == 5 and after_add == base + 5
                   and n_paint == 20 and after_paint == base + 25 and stat_box == 20 and len(xf_back) == 20
@@ -210,7 +211,7 @@ def landscape():
     L = unreal.BRMKLandscapeTools
     proxies = list(L.find_landscape_proxies())
     if not proxies:
-        return {"ok": True, "skipped": "у scratch-рівні немає ландшафту; перевіряти на карті з Landscape"}
+        return {"ok": True, "skipped": "the scratch level has no landscape; test on a map with a Landscape"}
     land = proxies[0]
     before_cp = L.count_control_points(land)
     cps = L.add_spline(land, [unreal.Vector(0, 0, 0), unreal.Vector(3000, 0, 0), unreal.Vector(6000, 2000, 0)], [],
@@ -220,7 +221,7 @@ def landscape():
     n_del = L.delete_all_splines(land)
     return {"ok": len(cps) == 3 and after_cp == before_cp + 3 and after_seg >= 2 and n_del >= 5,
             "control_points": after_cp, "segments": after_seg, "height_ok": ok_h, "height": z, "deleted": n_del,
-            "note": "apply_splines навмисно не викликано (незворотно на класичному ландшафті)"}
+            "note": "apply_splines deliberately not called (irreversible on a classic landscape)"}
 
 
 # ------------------------------------------------------------------ 6. save + reload + persistence

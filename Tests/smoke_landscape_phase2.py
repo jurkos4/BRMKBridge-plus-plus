@@ -1,7 +1,7 @@
-"""smoke_landscape_phase2.py — друга половина ландшафтного тесту: після кількох
-тіків редактора (шар редагування розв'язується асинхронно) читає висоту,
-видаляє лише СВОЇ контрольні точки (за іменами з phase1), перевіряє повернення
-до початкової кількості, повертається на TestLevel без збереження копії."""
+"""smoke_landscape_phase2.py - second half of the landscape test: after a few
+editor ticks (the edit layer is resolved asynchronously) it reads the height,
+deletes only ITS OWN control points (by the names from phase1), checks the
+return to the original count, goes back to TestLevel without saving the copy."""
 import json
 import time
 from pathlib import Path
@@ -48,7 +48,7 @@ except Exception as exc:  # noqa: BLE001
     report["ok"] = False
 finally:
     try:
-        ET.load_level(BACK)   # копію НЕ зберігаємо
+        ET.load_level(BACK)   # the copy is NOT saved
         report["back_level"] = ET.get_editor_world().get_name()
     except Exception as exc:  # noqa: BLE001
         report["back_error"] = str(exc)[:300]

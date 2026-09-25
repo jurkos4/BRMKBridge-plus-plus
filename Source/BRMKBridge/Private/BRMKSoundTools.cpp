@@ -47,11 +47,11 @@ USoundCue* UBRMKSoundTools::BuildRandomCue(const FString& PackagePath, const FSt
 	Mod->VolumeMin = VolumeMin;
 	Mod->VolumeMax = VolumeMax;
 
-	// ChildNodes НЕ можна чіпати напряму: у кожного вузла є ще й графові
-	// вхідні піни, і LinkGraphNodesFromSoundNodes перевіряє це ассертом
-	// (SoundCueGraph.cpp: InputPins.Num() == ChildNodes.Num()). Дітей додає
-	// InsertChildNode, який створює і пін; USoundNodeRandom тим же викликом
-	// тримає у синхроні свій масив Weights.
+	// ChildNodes must NOT be touched directly: every node also has graph input
+	// pins, and LinkGraphNodesFromSoundNodes checks that with an assert
+	// (SoundCueGraph.cpp: InputPins.Num() == ChildNodes.Num()). Children are
+	// added by InsertChildNode, which also creates the pin; the same call keeps
+	// USoundNodeRandom's Weights array in sync.
 	TArray<USoundWave*> Valid;
 	for (USoundWave* W : Waves)
 	{
@@ -94,8 +94,8 @@ USoundCue* UBRMKSoundTools::BuildRandomCue(const FString& PackagePath, const FSt
 		{
 			Weight = 1.f;
 		}
-		// Не повторювати той самий кліп двічі підряд — заради цього варіації
-		// в грі й існують.
+		// Never repeat the same clip twice in a row - that is what the in-game
+		// variations exist for.
 		Random->bRandomizeWithoutReplacement = true;
 		Source = Random;
 	}

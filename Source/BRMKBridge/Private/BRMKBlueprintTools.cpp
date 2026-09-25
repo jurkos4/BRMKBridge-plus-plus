@@ -111,7 +111,7 @@ FString UBRMKBlueprintTools::CopyNodes(UBlueprint* Blueprint, const FString& Gra
 		return FString();
 	}
 
-	// ExportNodesToText хоче саме TSet<UObject*>, а не масив вузлів.
+	// ExportNodesToText wants exactly a TSet<UObject*>, not an array of nodes.
 	TSet<UObject*> NodesToExport;
 	for (UEdGraphNode* Node : Graph->Nodes)
 	{
@@ -153,10 +153,10 @@ bool UBRMKBlueprintTools::AddVariable(UBlueprint* Blueprint, FName VariableName,
 		return false;
 	}
 
-	// AddMemberVariable ставить CPF_DisableEditOnInstance, тобто змінна
-	// редагується лише в дефолтах класу. Для скриптів це марно: значення
-	// треба писати НА ЕКЗЕМПЛЯР (set_editor_property на акторі), а воно
-	// відповідало "cannot be edited on instances". Знімаємо прапорець одразу.
+	// AddMemberVariable sets CPF_DisableEditOnInstance, i.e. the variable is
+	// editable only in the class defaults. Useless for scripts: the value has
+	// to be written ON THE INSTANCE (set_editor_property on the actor), and
+	// that answered "cannot be edited on instances". Clear the flag right away.
 	FBlueprintEditorUtils::SetBlueprintOnlyEditableFlag(Blueprint, VariableName, false);
 	return true;
 }
@@ -400,7 +400,7 @@ void UBRMKBlueprintTools::EnsureUpToDate(UBlueprint* Blueprint)
 	//    fires on a non-actor blueprint that somehow HAS an SCS, and tearing
 	//    that down needs USCS_Node::GetVariableName - an inline accessor that
 	//    reads a member by offset, exactly the thing the modkit's shifted
-	//    layouts make unsafe (see README, "Межа плагіна"). A non-actor
+	//    layouts make unsafe (see README, "Plugin boundary"). A non-actor
 	//    blueprint carrying an SCS therefore keeps it here; that combination
 	//    does not occur in the StaticInfo assets this was written for.
 	//  - CreateSCSEditors / SCSEditor->UpdateTree, which are editor widgets.
@@ -489,9 +489,9 @@ bool UBRMKBlueprintTools::AddComponent(UBlueprint* Blueprint, UClass* ComponentC
 }
 
 
-// ================================================================ функції з параметрами
+// ============================================================ functions with parameters
 
-// Тип піна з рядка категорії - той самий спосіб, що вже вживає AddVariable.
+// Pin type from a category string - the same approach AddVariable already uses.
 static FEdGraphPinType MakePinType(const FString& PinCategory,
 	UObject* SubCategoryObject, bool bIsArray)
 {
@@ -505,8 +505,8 @@ static FEdGraphPinType MakePinType(const FString& PinCategory,
 	return PinType;
 }
 
-// Вузол входу функції. Його немає в Event Graph - лише у графах функцій, тож
-// відсутність тут означає, що на вхід подали не той граф.
+// The function entry node. The Event Graph has none - only function graphs do,
+// so its absence here means the wrong graph was passed in.
 static UK2Node_FunctionEntry* FindEntry(UEdGraph* Graph)
 {
 	if (Graph == nullptr)
@@ -536,7 +536,7 @@ bool UBRMKBlueprintTools::AddFunctionInput(UBlueprint* Blueprint, const FString&
 	if (Entry == nullptr)
 	{
 		UE_LOG(LogBRMKBridge, Warning,
-			TEXT("AddFunctionInput: у графі '%s' немає вузла входу функції"),
+			TEXT("AddFunctionInput: graph '%s' has no function entry node"),
 			*GraphName);
 		return false;
 	}
@@ -545,13 +545,13 @@ bool UBRMKBlueprintTools::AddFunctionInput(UBlueprint* Blueprint, const FString&
 	FText Error;
 	if (!Entry->CanCreateUserDefinedPin(PinType, EGPD_Output, Error))
 	{
-		UE_LOG(LogBRMKBridge, Warning, TEXT("AddFunctionInput: схема відмовила: %s"),
+		UE_LOG(LogBRMKBridge, Warning, TEXT("AddFunctionInput: schema refused: %s"),
 			*Error.ToString());
 		return false;
 	}
 
 	Entry->Modify();
-	// EGPD_Output - не помилка: вхід функції віддає дані В граф.
+	// EGPD_Output is not a mistake: a function input hands data INTO the graph.
 	UEdGraphPin* Pin = Entry->CreateUserDefinedPin(PinName, PinType, EGPD_Output, true);
 	if (Pin == nullptr)
 	{
@@ -584,18 +584,18 @@ bool UBRMKBlueprintTools::AddFunctionOutput(UBlueprint* Blueprint, const FString
 	if (Entry == nullptr)
 	{
 		UE_LOG(LogBRMKBridge, Warning,
-			TEXT("AddFunctionOutput: у графі '%s' немає вузла входу функції"),
+			TEXT("AddFunctionOutput: graph '%s' has no function entry node"),
 			*GraphName);
 		return false;
 	}
 
-	// Порожній граф вузла результату не має - його треба завести, як це робить
-	// редактор при додаванні першого виходу (AttemptToCreateResultNode).
+	// An empty graph has no result node - it has to be created, the way the
+	// editor does when the first output is added (AttemptToCreateResultNode).
 	UK2Node_FunctionResult* Result =
 		FBlueprintEditorUtils::FindOrCreateFunctionResultNode(Entry);
 	if (Result == nullptr)
 	{
-		UE_LOG(LogBRMKBridge, Warning, TEXT("AddFunctionOutput: немає вузла результату"));
+		UE_LOG(LogBRMKBridge, Warning, TEXT("AddFunctionOutput: no result node"));
 		return false;
 	}
 
@@ -603,13 +603,13 @@ bool UBRMKBlueprintTools::AddFunctionOutput(UBlueprint* Blueprint, const FString
 	FText Error;
 	if (!Result->CanCreateUserDefinedPin(PinType, EGPD_Input, Error))
 	{
-		UE_LOG(LogBRMKBridge, Warning, TEXT("AddFunctionOutput: схема відмовила: %s"),
+		UE_LOG(LogBRMKBridge, Warning, TEXT("AddFunctionOutput: schema refused: %s"),
 			*Error.ToString());
 		return false;
 	}
 
 	Result->Modify();
-	// EGPD_Input - вихід функції ПРИЙМАЄ дані з графа.
+	// EGPD_Input - a function output RECEIVES data from the graph.
 	UEdGraphPin* Pin = Result->CreateUserDefinedPin(PinName, PinType, EGPD_Input, true);
 	if (Pin == nullptr)
 	{
@@ -631,7 +631,7 @@ bool UBRMKBlueprintTools::AddFunctionLocal(UBlueprint* Blueprint, const FString&
 	if (Graph == nullptr || FindEntry(Graph) == nullptr)
 	{
 		UE_LOG(LogBRMKBridge, Warning,
-			TEXT("AddFunctionLocal: '%s' не є графом функції"), *GraphName);
+			TEXT("AddFunctionLocal: '%s' is not a function graph"), *GraphName);
 		return false;
 	}
 	const FEdGraphPinType PinType = MakePinType(PinCategory, SubCategoryObject, bIsArray);

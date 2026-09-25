@@ -1,35 +1,49 @@
 # BRMKBridge
 
-Редакторний плагін для **Brick Rigs ModKit** (Unreal Engine 4.27), який
-відкриває Python те, чого в 4.27 немає: графи блюпринтів, граф матеріалу,
-синхронний знімок і замір, вершинні дані й опуклі колізії, частинки і звукові
-кʼю, а з версії **1.2** — компоненти на акторах рівня, сплайни, фоліедж,
-ландшафтні сплайни й діагностику розкладки класів.
+An editor plugin for the **Brick Rigs ModKit** (Unreal Engine 4.27) that
+exposes to Python what 4.27 does not have: Blueprint graphs, the material graph,
+synchronous capture and measurement, vertex data and convex collision, particles
+and sound cues, and since version **1.2** components on level actors, splines,
+foliage, landscape splines and class layout diagnostics.
 
-Версія плагіна — `1.2` (`BRMKBridge.uplugin`); `BRMKDiagTools.get_bridge_version()`
-віддає її разом із датою і часом збірки DLL, щоб стару DLL можна було відрізнити
-від свіжої без перевірки дат у теці.
+Plugin version: `1.2.1` (`BRMKBridge.uplugin`); `BRMKDiagTools.get_bridge_version()`
+returns it together with the date and time the code was compiled, so an old DLL
+can be told apart from a fresh one without checking file dates in the folder (a
+relink-only build keeps the old stamp).
 
-Модкітовий Python цього не вміє: у 4.27 немає ані `BlueprintEditorLibrary`,
-ані `KismetEditorUtilities`, а `UEdGraphPin` перестав бути `UObject` ще в 4.16,
-тож піни неможливо зʼєднати через рефлексію. Плагін відкриває цей шлях.
+Built for **Brick Rigs Mod Kit 1.11.6** (UE 4.27.2, build id `1.0`); the DLL
+in `Binaries/Win64` is ready to use, nothing to compile. It is the C++ half of
+[BRMK tools for AI agents](https://kilivanchik.cc/Kilivanchik/brmk-claude-plugin): an MCP server that lets an AI agent drive the
+open editor, where 10 of the 32 tools rely on this plugin. It is an editor-only
+authoring tool and never ends up inside a cooked mod. Unofficial, not
+affiliated with Fluppisoft.
 
-## Що зʼявляється в Python
+- **Install the prebuilt plugin:** [Installation](#installation) below.
+- **Full setup** (Mod Kit config, MCP server, any AI client):
+  [docs/INSTALL.md](https://kilivanchik.cc/Kilivanchik/brmk-claude-plugin/src/branch/main/docs/INSTALL.md); or let an AI
+  agent do it with
+  [docs/AGENT_INSTALL_PROMPT.md](https://kilivanchik.cc/Kilivanchik/brmk-claude-plugin/src/branch/main/docs/AGENT_INSTALL_PROMPT.md).
+
+The ModKit's Python cannot do this: 4.27 has neither `BlueprintEditorLibrary`
+nor `KismetEditorUtilities`, and `UEdGraphPin` stopped being a `UObject` back in
+4.16, so pins cannot be linked through reflection. The plugin opens this path.
+
+## What appears in Python
 
 ```python
 T = unreal.BRMKBlueprintTools
 
-T.list_graphs(bp)                       # назви графів
-T.paste_nodes(bp, "EventGraph", t3d)    # вставити вузли з тексту T3D
-T.copy_nodes(bp, "EventGraph")          # вивантажити граф назад у T3D
+T.list_graphs(bp)                       # graph names
+T.paste_nodes(bp, "EventGraph", t3d)    # paste nodes from T3D text
+T.copy_nodes(bp, "EventGraph")          # export the graph back to T3D
 T.add_variable(bp, name, pin_category, subcategory, default, is_array)
 T.remove_variable(bp, name)
 T.list_variables(bp)
 T.add_function_graph(bp, name)
-T.compile_blueprint(bp)                 # 0 зібралось, 1 помилка, -1 нема блюпринта
+T.compile_blueprint(bp)                 # 0 compiled, 1 error, -1 no Blueprint
 T.get_blueprint_status(bp)              # UpToDate | UpToDateWithWarnings | Error | Dirty
 T.mark_modified(bp)
-T.clear_graph(bp, "EventGraph")         # знести всі вузли графа; повертає їх кількість
+T.clear_graph(bp, "EventGraph")         # delete every node of the graph; returns how many
 
 P = unreal.BRMKParticleTools
 spec = unreal.BRMKBurstEmitterSpec()    # name, material, count, life_min/max,
@@ -37,39 +51,41 @@ spec = unreal.BRMKBurstEmitterSpec()    # name, material, count, life_min/max,
                                         # gravity, rotation_rate, grow_per_second,
                                         # fade_fraction, drag, color, delay, velocity_aligned
 ps = P.build_burst_system("/Mod/Particles", "P_Name", [spec, ...])
-P.count_emitters(ps)                    # єдина перевірка з Python
+P.count_emitters(ps)                    # the only check available from Python
 P.describe_emitters(ps)                 # ["Name:BurstCount", ...]
 ```
 
-`clear_graph` потрібен, коли блюпринт уже стоїть на рівні: `paste_nodes`
-лінкує тільки те, що вставляє, а другий вузол тієї ж події не компілюється.
-Спорожнити граф і вставити знову — єдиний шлях перегенерувати логіку, не
-зносячи ассет разом із тисячею екземплярів і шарнірами, що на них посилаються.
+`clear_graph` is needed when the Blueprint is already placed in a level:
+`paste_nodes` links only what it pastes, and a second node for the same event
+does not compile. Emptying the graph and pasting again is the only way to
+regenerate the logic without deleting the asset along with a thousand instances
+and the joints that reference them.
 
 ```python
 S = unreal.BRMKSoundTools
 S.build_random_cue("/Mod/Sounds", "C_Name", [wave1, wave2], 0.9, 1.1, 0.6, 0.8)
-S.count_cue_waves(cue)                  # скільки WavePlayer'ів вийшло
+S.count_cue_waves(cue)                  # how many WavePlayers came out
 S.describe_cue(cue)                     # ["wave|pitchMin..Max|volMin..Max", ...]
 ```
 
-`BRMKSoundTools` потрібен із тієї ж причини, що й частинки: граф `USoundCue`
-будується редакторним шаблоном `ConstructSoundNode`, у рефлексію він не
-потрапляє, тож із Python кʼю створюється порожнім. Збирається
-Modulator (розкид висоти/гучності) -> Random (без повторів підряд) ->
-WavePlayer на кожен семпл. **Пастка:** `ChildNodes` не можна міняти напряму —
-у вузла є ще й вхідні піни графа, і `LinkGraphNodesFromSoundNodes` падає
-ассертом `InputPins.Num() == ChildNodes.Num()` (SoundCueGraph.cpp:59), що
-кладе редактор. Дітей додає `InsertChildNode`, який створює і пін (а
-`USoundNodeRandom` тим самим викликом тримає у синхроні `Weights`).
+`BRMKSoundTools` is needed for the same reason as particles: the `USoundCue`
+graph is built by the editor template `ConstructSoundNode`, which is not exposed
+to reflection, so a cue created from Python is empty. What gets built is
+Modulator (pitch/volume spread) -> Random (no repeats in a row) ->
+a WavePlayer per sample. **Trap:** `ChildNodes` must not be changed directly:
+the node also has graph input pins, and `LinkGraphNodesFromSoundNodes` fails
+the assertion `InputPins.Num() == ChildNodes.Num()` (SoundCueGraph.cpp:59),
+which takes down the editor. Children are added by `InsertChildNode`, which
+also creates the pin (and in the same call `USoundNodeRandom` keeps `Weights`
+in sync).
 
-`BRMKParticleTools` існує, бо `UParticleSystem::Emitters` — protected
-UPROPERTY: з Python систему частинок можна лише спавнити, зібрати — ні.
-`build_burst_system` робить спрайтовий емітер на LOD 0 з модулями Required,
-Spawn (один burst), Lifetime, Size, VelocityCone/Velocity,
+`BRMKParticleTools` exists because `UParticleSystem::Emitters` is a protected
+UPROPERTY: from Python a particle system can only be spawned, not built.
+`build_burst_system` makes a sprite emitter on LOD 0 with the modules Required,
+Spawn (one burst), Lifetime, Size, VelocityCone/Velocity,
 AccelerationConstant, AccelerationDrag, Rotation(+Rate), SizeMultiplyLife,
-ColorOverLife (альфа спадає в останній `fade_fraction` життя). Одиниці — uu,
-секунди, оберти/с переводяться з градусів/с усередині.
+ColorOverLife (alpha falls off over the last `fade_fraction` of the lifetime).
+Units are uu and seconds; rotations/s are converted from degrees/s internally.
 
 ```python
 M = unreal.BRMKMeshTools
@@ -77,223 +93,233 @@ M.set_convex_collisions(mesh, verts, hull_vert_counts, clear_existing=True)
 M.count_convex_hulls(mesh)
 M.count_convex_verts(mesh)
 
-T.count_graph_links(bp, "EventGraph")   # скільки з'єднань у графі
+T.count_graph_links(bp, "EventGraph")   # how many links in the graph
 T.add_component(bp, unreal.StaticMeshComponent, "Mesh", parent_variable_name="")
 
-T.get_parent_class(bp)                  # -> unreal.Class або None
-T.reparent_blueprint(bp, new_class)     # 0 = зібралось чисто
-T.get_generated_super_class(bp)         # ЄДИНИЙ доказ, що реперент ліг
+T.get_parent_class(bp)                  # -> unreal.Class or None
+T.reparent_blueprint(bp, new_class)     # 0 = compiled clean
+T.get_generated_super_class(bp)         # the ONLY proof that the reparent took
 ```
 
-`BRMKMeshTools` існує, бо `FKConvexElem::VertexData` — звичайний `UPROPERTY()`
-без `BlueprintReadWrite`: з Python в опуклій оболонці видно лише
-`Name/RestOffset/ContributeToMass`, а самі точки не задати. Коробки задати
-можна, і саме тому будь-яка неквадратна форма зводилася до коробок — а
-коробка перекидає місток через розрив. На тригері води це коштувало 2074 м²
-зайвого сухого берега; з призмами по 376 водяних гранях хибних спрацювань
-стало 0 із 53. `SetConvexCollisions` бере точки всіх оболонок одним масивом
-плюс кількість точок на кожну, і після запису робить
-`InvalidatePhysicsData` + `CreatePhysicsMeshes` — без цієї пари рендер
-показує нову форму, а фізика відповідає старою. **Об'єму навмисно немає:**
-`FKConvexElem::GetVolume` не експортований з `Engine.dll` модкіта (LNK2019).
+`BRMKMeshTools` exists because `FKConvexElem::VertexData` is a plain `UPROPERTY()`
+without `BlueprintReadWrite`: from Python a convex hull exposes only
+`Name/RestOffset/ContributeToMass`, and the points themselves cannot be set.
+Boxes can be set, which is exactly why every non-rectangular shape used to be
+reduced to boxes, and a box bridges over any gap. On the water trigger this cost
+2074 m² of excess dry shore; with prisms over the 376 water faces the false
+triggers dropped to 0 of 53. `SetConvexCollisions` takes the points of all hulls
+as one array plus the point count of each hull, and after writing calls
+`InvalidatePhysicsData` + `CreatePhysicsMeshes`: without that pair the renderer
+shows the new shape while physics answers with the old one. **Volume is
+deliberately missing:** `FKConvexElem::GetVolume` is not exported from the
+ModKit's `Engine.dll` (LNK2019).
 
-`count_graph_links` — єдина перевірка, яка ловить мовчазний розрив графа.
-Піни в T3D парсяться токен за токеном, і на невідомому токені парсер кидає
-РЕШТУ рядка — а там `DefaultValue` і `LinkedTo`. Вузли лягають усі,
-`compile_blueprint` віддає нуль помилок, а граф не робить нічого. Заміряно на
-сплеску води: 0 зв'язків проти 132 у графі, написаному правильним форматом
-піна. Кількість вузлів і чиста компіляція не доводять НІЧОГО.
+`count_graph_links` is the only check that catches a silently broken graph.
+Pins in T3D are parsed token by token, and on an unknown token the parser drops
+the REST of the line, which is where `DefaultValue` and `LinkedTo` are. All the
+nodes land, `compile_blueprint` reports zero errors, and the graph does nothing.
+Measured on the water splash: 0 links versus 132 in the graph written with the
+correct pin format. Node count and a clean compile prove NOTHING.
 
-`reparent_blueprint` — зміна батьківського класу зі скрипта. Чистим Python це
-неможливо: `UBlueprint::ParentClass` оголошено голим `UPROPERTY()`, а
-`PropertyAccessUtil::CanSetPropertyValue` першою ж перевіркою вимагає
-`CPF_Edit | CPF_BlueprintVisible | CPF_BlueprintAssignable` і повертає
-`PermissionDenied | AccessProtected`. У стабі `Intermediate/PythonStub/unreal.py`
-у класу `Blueprint` немає `parent_class` узагалі; `BlueprintEditorLibrary` —
-це UE5. Функція повторює `FBlueprintEditor::ReparentBlueprint_NewParentChosen`
-(`BlueprintEditor.cpp:3019`): `Modify` -> присвоєння -> інлайнений
+`reparent_blueprint` changes the parent class from a script. Pure Python cannot
+do it: `UBlueprint::ParentClass` is declared as a bare `UPROPERTY()`, and
+`PropertyAccessUtil::CanSetPropertyValue` requires, in its very first check,
+`CPF_Edit | CPF_BlueprintVisible | CPF_BlueprintAssignable` and returns
+`PermissionDenied | AccessProtected`. In the stub `Intermediate/PythonStub/unreal.py`
+the `Blueprint` class has no `parent_class` at all; `BlueprintEditorLibrary` is
+UE5. The function repeats `FBlueprintEditor::ReparentBlueprint_NewParentChosen`
+(`BlueprintEditor.cpp:3019`): `Modify` -> assignment -> an inlined
 `EnsureBlueprintIsUpToDate` (`PurgeNullGraphs`,
-`UpgradeCosmeticallyStaleBlueprint` і **три conform-проходи**, які й
-перенаправляють виклики, події та інтерфейси на нового батька) ->
-`RefreshAllNodes` -> `MarkBlueprintAsModified` -> компіляція.
+`UpgradeCosmeticallyStaleBlueprint` and **three conform passes**, which are what
+redirect calls, events and interfaces to the new parent) ->
+`RefreshAllNodes` -> `MarkBlueprintAsModified` -> compile.
 
-**Прапорець компіляції тут — не деталь, а вся суть.** Редактор ставить
-`EBlueprintCompileOptions::UseDeltaSerializationDuringReinstancing`, і той
-доходить до `FCPFUOWriter` як `ArNoDelta = false`. Тоді при реінстансингу
-переносяться лише ті значення, які дитина перевизначала САМА (тобто ті, що
-відрізняються від CDO СТАРОГО батька), а все інше лишається таким, яким його
-дав `CreateDefaultObject` від НОВОГО батька. Без прапорця дельта вимкнена,
-пишеться кожна властивість — і дефолти нового батька затираються старими.
-Тобто без нього реперент виглядає зробленим, але нічого не успадковується.
+**The compile flag here is not a detail, it is the whole point.** The editor
+sets `EBlueprintCompileOptions::UseDeltaSerializationDuringReinstancing`, and it
+reaches `FCPFUOWriter` as `ArNoDelta = false`. Then reinstancing carries over
+only the values the child overrode ITSELF (that is, the ones that differ from
+the CDO of the OLD parent), and everything else stays as the NEW parent's
+`CreateDefaultObject` produced it. Without the flag, delta is off, every
+property is written, and the new parent's defaults are overwritten with the old
+ones. So without it the reparent looks done, but nothing is inherited.
 
-`get_generated_super_class` існує через пастку, що коштувала б цілого прогону:
-`ParentClass` — це просто поле ассета. Для data-only блупринта з нативним
-батьком `BlueprintCompilationManager.cpp:655` ставить `bSkipCompile`, робота
-падає до `SkeletonOnly`, і тоді не виконуються ані реінстансинг, ані
-`CompileClassLayout` — поле показує нового батька, а `GeneratedClass` лишається
-на старому супері. Помилок нуль, лог чистий, нічого не сталося. Тому
-`reparent_blueprint` після компіляції сам звіряє супер, за розбіжності робить
-`MarkBlueprintAsStructurallyModified` і компілює ще раз, а якщо й це не
-допомогло — віддає `-4`.
+`get_generated_super_class` exists because of a trap that would have cost a
+whole run: `ParentClass` is just a field of the asset. For a data-only Blueprint
+with a native parent, `BlueprintCompilationManager.cpp:655` sets `bSkipCompile`,
+the job drops to `SkeletonOnly`, and then neither reinstancing nor
+`CompileClassLayout` runs: the field shows the new parent while `GeneratedClass`
+stays on the old super. Zero errors, a clean log, nothing happened. That is why
+`reparent_blueprint` checks the super itself after compiling, on a mismatch
+calls `MarkBlueprintAsStructurallyModified` and compiles again, and if that did
+not help either, returns `-4`.
 
-Заміряно на CombatAdvanced: 70 прицілів у
-`/CombatAdvanced/Bricks/FunctionalityBricks/cameras/Sights/` переведено з
-`/Script/BrickRigs.CameraBrickStaticInfo` на `CamerasParentClass_C` — 0 помилок
-компіляції, 0 розбіжностей супера, 0 втрачених контентних посилань (звірка
-наборів імпортів до і після).
+Measured on CombatAdvanced: 70 sights in
+`/CombatAdvanced/Bricks/FunctionalityBricks/cameras/Sights/` moved from
+`/Script/BrickRigs.CameraBrickStaticInfo` to `CamerasParentClass_C`: 0 compile
+errors, 0 super mismatches, 0 lost content references (import sets compared
+before and after).
 
-`add_component` закриває справжню дірку 4.27: `SubobjectDataSubsystem` — це
-UE5, а `SimpleConstructionScript` у рефлексію не потрапляє. Без нього єдиний
-спосіб дістати блюпринт із мешем — дублювати наявний, а разом із ним
-успадковується і його батько. Саме так `BP_TL_WaterSplash` став нащадком
-`AStaticMeshActor`, у якого `meta=(ChildCannotTick)`, тож `Event Tick` у
-ньому не викликається взагалі й довелося заводити таймер.
+`add_component` closes a real gap in 4.27: `SubobjectDataSubsystem` is UE5,
+and `SimpleConstructionScript` is not exposed to reflection. Without it the only
+way to get a Blueprint with a mesh is to duplicate an existing one, and its
+parent is inherited along with it. That is exactly how `BP_TL_WaterSplash`
+became a child of `AStaticMeshActor`, which has `meta=(ChildCannotTick)`, so
+`Event Tick` never fires in it at all and a timer had to be set up.
 
-`add_variable` створює змінну **редагованою на екземплярах** (знімає
-`CPF_DisableEditOnInstance`, який `AddMemberVariable` ставить за замовчуванням).
-Інакше `actor.set_editor_property("MyVar", ...)` на розставленому акторі падає з
-«cannot be edited on instances», а скрипт тихо лишає дефолт класу — саме так
-1384 пропи Timberlands отримали один звук на всіх. Параметр `sub_category_object`
-приймає ОБ'ЄКТ класу: `unreal.SoundBase.static_class()`, а не `unreal.SoundBase`.
+`add_variable` creates the variable **editable on instances** (it clears
+`CPF_DisableEditOnInstance`, which `AddMemberVariable` sets by default).
+Otherwise `actor.set_editor_property("MyVar", ...)` on a placed actor fails with
+"cannot be edited on instances", and the script silently keeps the class
+default; that is exactly how 1384 Timberlands props all got the same sound. The
+`sub_category_object` parameter takes the class OBJECT:
+`unreal.SoundBase.static_class()`, not `unreal.SoundBase`.
 
-`paste_nodes` приймає той самий текст, що й звичайне копіювання вузлів у
-редакторі, тому граф зручно генерувати скриптом. Приклад — драбина з мода
-Mirage: подія перекриття -> каст до `Character` -> компонент руху -> режим
-`Flying` -> ланцюг налаштувань швидкості й гальмування. 14 вузлів, повністю
-згенерованих кодом.
+`paste_nodes` accepts the same text as an ordinary node copy in the editor, so
+a graph is easy to generate from a script. Example: the ladder from the Mirage
+mod: overlap event -> cast to `Character` -> movement component -> mode
+`Flying` -> a chain of speed and braking settings. 14 nodes, entirely
+generated by code.
 
-## Функції блюпринта З ПАРАМЕТРАМИ
+## Blueprint functions WITH PARAMETERS
 
 ```python
-T.add_function_graph(bp, "FN_Щось")
-T.add_function_input (bp, "FN_Щось", "InSpeed", "float", None, "250.0")
-T.add_function_input (bp, "FN_Щось", "InActor", "object", unreal.Actor.static_class())
-T.add_function_input (bp, "FN_Щось", "InNames", "name", None, "", True)   # масив
-T.add_function_output(bp, "FN_Щось", "OutOk", "bool")
-T.add_function_output(bp, "FN_Щось", "OutWhere", "struct", unreal.Vector.static_struct())
-T.add_function_local (bp, "FN_Щось", "Tmp", "float", None, "0.0")
-T.set_function_flags (bp, "FN_Щось", bPure, bConst)
-T.list_function_parameters(bp, "FN_Щось")   # ["in|InSpeed|float", "out|OutOk|bool", ...]
+T.add_function_graph(bp, "FN_Something")
+T.add_function_input (bp, "FN_Something", "InSpeed", "float", None, "250.0")
+T.add_function_input (bp, "FN_Something", "InActor", "object", unreal.Actor.static_class())
+T.add_function_input (bp, "FN_Something", "InNames", "name", None, "", True)   # array
+T.add_function_output(bp, "FN_Something", "OutOk", "bool")
+T.add_function_output(bp, "FN_Something", "OutWhere", "struct", unreal.Vector.static_struct())
+T.add_function_local (bp, "FN_Something", "Tmp", "float", None, "0.0")
+T.set_function_flags (bp, "FN_Something", bPure, bConst)
+T.list_function_parameters(bp, "FN_Something")   # ["in|InSpeed|float", "out|OutOk|bool", ...]
 ```
 
-**Навіщо.** `add_function_graph` сам по собі створює граф із самим лише вузлом
-входу й БЕЗ ЖОДНОГО ПІНА: `CreateFunctionGraphTerminators` з класом `nullptr`
-робить `UK2Node_FunctionEntry` і на цьому спиняється
-(`EdGraphSchema_K2.cpp:3080-3168`). Параметри в 4.27 додає виключно
-`UK2Node_EditablePinBase::CreateUserDefinedPin`, яку редактор смикає з панелі
-деталей, а зі скрипта до неї ходу не було.
+**Why.** `add_function_graph` on its own creates a graph with nothing but the
+entry node and NOT A SINGLE PIN: `CreateFunctionGraphTerminators` with a
+`nullptr` class makes a `UK2Node_FunctionEntry` and stops there
+(`EdGraphSchema_K2.cpp:3080-3168`). In 4.27 parameters are added only by
+`UK2Node_EditablePinBase::CreateUserDefinedPin`, which the editor calls from the
+Details panel, and a script had no way to reach it.
 
-Наслідок був СТРУКТУРНИЙ, а не стилістичний: якщо функція не може прийняти
-аргумент, уся логіка лишається в Event Graph одним полотном. Звідти й беруться
-графи, у яких дроти йдуть справа наліво через пів екрана.
+The consequence was STRUCTURAL, not stylistic: if a function cannot take an
+argument, all the logic stays in the Event Graph as one sprawling canvas. That
+is where graphs with wires running right to left across half the screen come
+from.
 
-**НАПРЯМОК ПІНА ТУТ ПЕРЕВЕРНУТИЙ**, і на цьому легко зламатися: вхід функції
-створюється як пін `EGPD_Output` на вузлі ВХОДУ, бо дані течуть із нього в
-граф; вихід — як `EGPD_Input` на вузлі РЕЗУЛЬТАТУ. Так само робить редактор
-(`BlueprintDetailsCustomization.cpp:5118` і `:5211`). Порожній граф вузла
-результату не має взагалі — його заводить `FindOrCreateFunctionResultNode`.
+**THE PIN DIRECTION IS INVERTED HERE**, and it is easy to get wrong: a function
+input is created as an `EGPD_Output` pin on the ENTRY node, because data flows
+out of it into the graph; an output, as an `EGPD_Input` pin on the RESULT node.
+The editor does the same (`BlueprintDetailsCustomization.cpp:5118` and `:5211`).
+An empty graph has no result node at all; `FindOrCreateFunctionResultNode`
+creates it.
 
-Локальні змінні тут не дрібниця: доти проєкт тримав змінні-ЧЛЕНИ в ролі
-локальних (`SwapLinVel`/`SwapAngVel` існують лише щоб перенести швидкість через
-чотири вузли), і кожна така назавжди лишалась у публічному інтерфейсі.
+Local variables are no small thing here: until now the project kept MEMBER
+variables in the role of locals (`SwapLinVel`/`SwapAngVel` exist only to carry
+a velocity across four nodes), and every one of them stayed in the public
+interface for good.
 
-Заміряно на `/FlatOut/_Scratch/BP_BridgeFnTest`: три входи (зокрема масив і
-об'єкт із класом), два виходи (зокрема структура), локальна змінна, `const` —
-0 помилок компіляції. Перевірено ДВОМА незалежними шляхами:
-`list_function_parameters` дав усі шість, а `copy_nodes` → T3D показав п'ять
-рядків `CustomProperties UserDefinedPin` із тими самими іменами. Чиста
-компіляція тут не доводить нічого — на пінах у T3D вона вже одного разу
-збрехала (0 зв'язків при 0 помилок).
+Measured on `/FlatOut/_Scratch/BP_BridgeFnTest`: three inputs (including an
+array and an object with a class), two outputs (including a struct), a local
+variable, `const`: 0 compile errors. Verified in TWO independent ways:
+`list_function_parameters` returned all six, and `copy_nodes` → T3D showed five
+`CustomProperties UserDefinedPin` lines with the same names. A clean compile
+proves nothing here: on T3D pins it has already lied once (0 links with
+0 errors).
 
-## `BRMKMaterialTools` — граф матеріалу без обходу всіх об'єктів
+## `BRMKMaterialTools` — the material graph without iterating over all objects
 
 ```python
 M = unreal.BRMKMaterialTools
-M.get_blend_mode(mi)          # працює НА ІНСТАНСІ
+M.get_blend_mode(mi)          # works ON AN INSTANCE
 M.get_shading_models(mi); M.is_two_sided(mi); M.get_base_material(mi)
-M.list_expressions(mat); M.list_parameters(mat); M.find_parameter(mat, "Ім'я")
+M.list_expressions(mat); M.list_parameters(mat); M.find_parameter(mat, "Name")
 ins, names = M.get_expression_inputs(node)
 M.get_property_input(mat, 0)  # 0 = MP_BaseColor
 M.describe_expression(node)
 ```
 
-`UMaterial::Expressions` не дістається рефлексією, і обхідним шляхом був
-`unreal.ObjectIterator()` по ВСІХ об'єктах проєкту зі звіркою шляху власника.
-Він не лише повільний, а й НЕПОВНИЙ: на майстрі трави обхід знаходив 697
-вузлів, справжня кількість — **824**. Сто двадцять сім вузлів були невидимі, і
-про це ніхто не знав.
+`UMaterial::Expressions` is not reachable through reflection, and the
+workaround was `unreal.ObjectIterator()` over ALL objects in the project,
+matching the owner path. It is not only slow but also INCOMPLETE: on the grass
+master material the iteration found 697 nodes, while the real count is **824**.
+One hundred twenty-seven nodes were invisible, and nobody knew.
 
-`get_blend_mode` існує окремо тому, що в `MaterialInstanceConstant`
-властивості `blend_mode` НЕМАЄ — вона на майстрі, а в інстансі можливе лише
-перекриття. Читання з інстансу кидає виняток, і в перевірці рівня з одним
-зовнішнім `try/except` цей виняток убивав усі наступні розділи: траса
-звітувала «не зібралася» з ПОРОЖНІМ списком помилок.
+`get_blend_mode` exists separately because `MaterialInstanceConstant` has NO
+`blend_mode` property: it lives on the master, and an instance can only
+override it. Reading it from an instance throws an exception, and in a level
+check with a single outer `try/except` that exception killed every following
+section: the track reported "not built" with an EMPTY error list.
 
-## `BRMKViewportTools` — знімок і замір без черги
+## `BRMKViewportTools` — capture and measurement without a queue
 
 ```python
 V = unreal.BRMKViewportTools
 V.get_viewport_size()                                  # "1392x913"
-V.capture_to_file(r"C:\абсолютний.png", True)          # СИНХРОННО
+V.capture_to_file(r"C:\absolute.png", True)            # SYNCHRONOUS
 n, mean, p10, p50, p90 = V.measure_regions([x0,y0,x1,y1, ...], redraw)
-n, mask_stats, rest_stats = V.measure_against(png, поріг, redraw)
+n, mask_stats, rest_stats = V.measure_against(png, threshold, redraw)
 ```
 
-`AutomationLibrary.take_high_res_screenshot` лише СТАВИТЬ запит у чергу: файл
-з'явиться через кілька кадрів або ніколи, і виклик у будь-якому разі звітує
-успіх. Два запити в одному виклику — другий скасовує перший, тож пару
-«до/після» одним скриптом зняти неможливо. `FViewport::ReadPixels` синхронний.
-На калібрування одного матеріалу пішло близько двадцяти п'яти кругів
-«черга → опитати файл → PIL»; тепер це один виклик.
+`AutomationLibrary.take_high_res_screenshot` only QUEUES a request: the file
+appears a few frames later or never, and the call reports success either way.
+Two requests in one call: the second cancels the first, so a "before/after"
+pair cannot be taken in one script. `FViewport::ReadPixels` is synchronous.
+Calibrating one material took about twenty-five rounds of
+"queue → poll the file → PIL"; now it is one call.
 
-`measure_against` робить у рушії трюк із маскою: зніми кадр із прихованим
-об'єктом, потім із показаним, різниця й є об'єкт. **Маска мусить бути ОДНА на
-всі варіанти** — коли об'єкт світлішає, поріг ловить ще й тьмяні краї, маска
-росте, і середнє по ній лишається рівним, хоча зміна є. Так три заміри поспіль
-дали хибне «різниці немає».
+`measure_against` does the mask trick inside the engine: take a frame with the
+object hidden, then with it shown; the difference is the object. **There must
+be ONE mask for all variants**: when the object gets brighter, the threshold
+also catches its dim edges, the mask grows, and the mean over it stays flat
+even though there is a change. That is how three measurements in a row gave a
+false "no difference".
 
-## `BRMKMeshTools` — читання вершинних даних
+## `BRMKMeshTools` — reading vertex data
 
 ```python
 T.get_num_triangles(mesh, 0); T.get_num_vertices(mesh, 0)
 T.get_vertex_colors(mesh, 0, stride); T.get_vertex_positions(mesh, 0, stride)
-T.get_vertex_color_stats(mesh, 0)   # [n, середнє, p01, p50, p99, min, max]
+T.get_vertex_color_stats(mesh, 0)   # [n, mean, p01, p50, p99, min, max]
 ```
 
-**Пастка кодування.** Колір лежить як `FColor`, тобто вісім біт у sRGB:
-значення, записане лінійним, читається назад закодованим. Заміряно на траві —
-у джерелі p99 = 0.5882, читається 0.791, і це рівно
-`sRGB(0.5882) = 1.055·0.5882^(1/2.4) − 0.055 = 0.7907`. Виглядає як помилка
-функції, а є кодуванням.
+**Encoding trap.** The color is stored as `FColor`, i.e. eight bits in sRGB:
+a value written as linear reads back encoded. Measured on grass: p99 = 0.5882
+in the source, 0.791 read back, and that is exactly
+`sRGB(0.5882) = 1.055·0.5882^(1/2.4) − 0.055 = 0.7907`. It looks like a bug in
+the function, but it is the encoding.
 
-Ціна відсутності цих трьох викликів була така: питання «що запечено у
-вершинному кольорі трави» розв'язувалось розбором чотиримегабайтного
-проміжного JSON і кореляцією з растром, бо меш, який лежить у рівні, не можна
-було просто спитати.
+The price of not having these three calls was this: the question "what is baked
+into the grass vertex color" was answered by parsing a four-megabyte
+intermediate JSON and correlating it with a raster, because a mesh sitting in
+the level could not simply be asked.
 
-## Нове у 1.2: актори, сплайни, фоліедж, ландшафт, діагностика
+## New in 1.2: actors, splines, foliage, landscape, diagnostics
 
-Зібрано і **перевірено живим редактором 2026-09-15** (`Tests/smoke_bridge.py`,
-`Tests/smoke_landscape.py` + `_phase2.py`; звіти поруч). Що саме перевірено:
-порожній актор і компонент-екземпляр (`DefaultSceneRoot|Instance`,
-`Spline|SplineComponent|Instance`), сплайн із 3 точок довжиною 2266 uu,
-2 сплайн-меші з колізією (промінь згори влучає в `Spline_SM001`), 5
-семплів уздовж, `clear_spline_meshes` → 0 лишилось; фоліедж: 5 явних + 20
-намальованих трасуванням (усі 20 на підлозі, z = 0.0; незалежна перевірка
-`FoliageStatistics.foliage_overlapping_box_count` = 20) + 8 уздовж сплайна,
-20 видалено в боксі; після збереження й перезавантаження рівня компоненти,
-3 точки сплайна і інстанси фоліеджу на місці. Ландшафт (копія Raceway з 58
-власними точками): +3 точки / +2 сегменти / +2 `USplineMeshComponent`,
-`apply_splines` у шар редагування (rc=1) через 8 с підняв центр рельєфу на
-+300.8 см при цілі +300, `delete_control_points` прибрав рівно свої 5
-об'єктів (58/55 повернулись). Усе нижче прочитано в заголовках `Public/*.h`
-і коді `Private/*.cpp`. Спільні умовності ті самі:
-статичні `UFUNCTION` на `UBlueprintFunctionLibrary`, імена в Python —
-snake_case, **вихідні параметри приходять кортежем повернення**. Кожна
-мутувальна функція відкриває `FScopedTransaction`, тож Ctrl+Z у редакторі
-(або `ue_undo` з MCP) її відкочує; у командлеті транзакція — no-op.
+Built and **verified with the live editor on 2026-09-15** (`Tests/smoke_bridge.py`,
+`Tests/smoke_landscape.py` + `_phase2.py`; reports alongside). What exactly was
+verified: an empty actor and an instance component (`DefaultSceneRoot|Instance`,
+`Spline|SplineComponent|Instance`), a 3-point spline 2266 uu long,
+2 spline meshes with collision (a ray from above hits `Spline_SM001`),
+5 samples along it, `clear_spline_meshes` → 0 left; foliage: 5 explicit + 20
+painted by tracing (all 20 on the floor, z = 0.0; independent check
+`FoliageStatistics.foliage_overlapping_box_count` = 20) + 8 along the spline,
+20 removed in a box; after saving and reloading the level, the components,
+the 3 spline points and the foliage instances are in place. Landscape (a copy
+of Raceway with 58 control points of its own): +3 points / +2 segments /
++2 `USplineMeshComponent`, `apply_splines` into an edit layer (rc=1) raised the
+terrain center by +300.8 cm against a target of +300 after 8 s,
+`delete_control_points` removed exactly its own 5 objects (back to 58/55).
+On 2026-09-24 the bridge was relinked against ModKit 1.11.6 and passed the
+smoke test there; class layouts are unchanged from 1.10.7
+(`check_class_layouts()` reports the same 15 known differences from stock
+UE 4.27). Everything below was read in the `Public/*.h` headers and the
+`Private/*.cpp` code. The shared conventions are the same:
+static `UFUNCTION`s on `UBlueprintFunctionLibrary`, Python names are
+snake_case, **output parameters come back as a return tuple**. Every
+mutating function opens an `FScopedTransaction`, so Ctrl+Z in the editor
+(or `ue_undo` from MCP) undoes it; in a commandlet the transaction is a no-op.
 
-### `BRMKActorTools` — компоненти на розставлених акторах і сплайни
+### `BRMKActorTools` — components on placed actors, and splines
 
 ```python
 A = unreal.BRMKActorTools
@@ -301,10 +327,10 @@ a = A.spawn_empty_actor(transform, "Label", static_root=True, level=None)
 c = A.add_instance_component(actor, unreal.SplineComponent, "Spline", attach_to,
                              relative_transform, inherit_mobility=True,
                              unreal.ComponentMobility.STATIC, rerun_construction_scripts=True)
-A.remove_component_by_name(actor, "Spline")     # лише Instance; SCS, нативні й DefaultSceneRoot — відмова
+A.remove_component_by_name(actor, "Spline")     # Instance only; SCS, native and DefaultSceneRoot are refused
 A.find_component_by_name(actor, "Spline")
 n, comps, info, world = A.list_components(actor)  # info[i] = "Name|Class|CreationMethod|AttachParent"
-A.destroy_actors([a1, a2])                      # EditorDestroyActor; лише в повному редакторі
+A.destroy_actors([a1, a2])                      # EditorDestroyActor; full editor only
 
 A.set_spline_points(spline, [unreal.Vector(...), ...], world_space=True, closed_loop=False, mark_edited=True)
 spec = unreal.BRMKSplineMeshSpec()              # mesh, material_override, forward_axis, scale (Vector2D),
@@ -317,43 +343,45 @@ xfs = A.sample_spline(spline, step, start, lateral, jitter_along, jitter_lateral
 A.describe_spline(spline)                       # "points|length|closed"
 ```
 
-Навіщо: Python 4.27 не може додати компонент на актора, що ВЖЕ стоїть у
-рівні — `unreal.Actor` не має `add_component` (`SubobjectDataSubsystem` — UE5),
-а компонент із `NewObject` не реєструється й не потрапляє в
-`InstanceComponents`, тож зникає при збереженні (заміряно на HISM трави
-Timberlands). `USplineComponent` і `USplineMeshComponent` самі по собі повністю
-скриптовані — бракувало лише «поставити на цього актора».
-`BRMKBlueprintTools.add_component` закриває ассети блюпринтів; ця бібліотека —
-акторів рівня.
+Why: Python in 4.27 cannot add a component to an actor that is ALREADY in the
+level: `unreal.Actor` has no `add_component` (`SubobjectDataSubsystem` is UE5),
+and a component made with `NewObject` is not registered and does not get into
+`InstanceComponents`, so it disappears on save (measured on the Timberlands
+grass HISM). `USplineComponent` and `USplineMeshComponent` are fully scriptable
+on their own; all that was missing was "put it on this actor".
+`BRMKBlueprintTools.add_component` covers Blueprint assets; this library covers
+level actors.
 
-`add_instance_component` повторює гілку actor-instance з
+`add_instance_component` repeats the actor-instance branch of
 `SSCSEditor::AddNewComponent`: `Modify` → `NewObject(RF_Transactional)` →
-мобільність → attach → `AddInstanceComponent` → `OnComponentCreated` →
-`RegisterComponent`. Мобільність вирівнюється за батьком ДО прикріплення, бо
-`AttachToComponent` відмовляє Static-дитині під Movable-батьком і лише пише в
-лог. `list_components` — єдине місце, де з Python видно `CreationMethod`.
+mobility → attach → `AddInstanceComponent` → `OnComponentCreated` →
+`RegisterComponent`. Mobility is matched to the parent BEFORE attaching, because
+`AttachToComponent` refuses a Static child under a Movable parent and only
+writes to the log. `list_components` is the only place where `CreationMethod`
+is visible from Python.
 
-`spawn_empty_actor` іде через `UWorld::SpawnActor`, не через стек розміщення
-в'юпорта, тому працює і в `-run=pythonscript`, де
-`EditorLevelLibrary.spawn_actor_from_class` валить редактор.
+`spawn_empty_actor` goes through `UWorld::SpawnActor`, not through the viewport
+placement stack, so it also works under `-run=pythonscript`, where
+`EditorLevelLibrary.spawn_actor_from_class` crashes the editor.
 
-`set_spline_points` ставить `bSplineHasBeenEdited`, щоб construction script
-блюпринта не скинув точки. `build_spline_meshes` чіпляє меші до сплайна з
-**одиничним** відносним трансформом — сплайн-локальні координати дорівнюють
-меш-локальним; тег у `ComponentTags` дає `clear_spline_meshes` зносити лише
-своє. `sample_spline` детермінований за `seed`; результат згодовується
-`BRMKFoliageTools.add_instances_from_transforms` або `hism.add_instances`.
+`set_spline_points` sets `bSplineHasBeenEdited` so that the Blueprint's
+construction script does not reset the points. `build_spline_meshes` attaches
+the meshes to the spline with an **identity** relative transform, so
+spline-local coordinates equal mesh-local ones; a tag in `ComponentTags` lets
+`clear_spline_meshes` remove only its own meshes. `sample_spline` is
+deterministic for a given `seed`; its result feeds
+`BRMKFoliageTools.add_instances_from_transforms` or `hism.add_instances`.
 
-### `BRMKFoliageTools` — фоліедж редактора
+### `BRMKFoliageTools` — editor foliage
 
 ```python
 F = unreal.BRMKFoliageTools
-ifa = F.get_foliage_actor(world, create=True)         # world None = редакторний світ
+ifa = F.get_foliage_actor(world, create=True)         # world None = the editor world
 F.list_foliage_types(ifa)                             # ["TypePath|SourceMeshPath|InstanceCount|Initialized", ...]
 F.get_foliage_types(ifa)
-F.get_instance_count(ifa, ftype)                      # -1, якщо типу на акторі немає
-ft = F.create_foliage_type_asset("/Game/Foliage", "FT_Pine", mesh)   # знайти-або-створити, ЗБЕРЕЖЕНИЙ ассет
-F.add_foliage_type(ifa, ft)                           # ідемпотентно; повертає об'єкт-ключ
+F.get_instance_count(ifa, ftype)                      # -1 if the actor does not have that type
+ft = F.create_foliage_type_asset("/Game/Foliage", "FT_Pine", mesh)   # find-or-create, a SAVED asset
+F.add_foliage_type(ifa, ft)                           # idempotent; returns the key object
 F.add_instances_from_transforms(ifa, ft, [transform, ...], refresh=True)
 F.add_instances_by_trace(world, ft, [point, ...], trace_up=10000, trace_down=200000,
                          allow_landscape=True, allow_static_mesh=True, allow_bsp=False,
@@ -363,45 +391,46 @@ F.get_instance_transforms(ifa, ft, box, use_box=False)
 F.remove_instances_in_box(ifa, ft, box)
 F.remove_all_instances(ifa, ft, remove_type=False)
 F.run_procedural_foliage(volume.get_editor_property("procedural_component"), remove_existing=True)
-F.refresh_foliage(ifa, ftype_or_None)                 # синхронна перебудова дерева HISM
+F.refresh_foliage(ifa, ftype_or_None)                 # synchronous rebuild of the HISM tree
 ```
 
-Навіщо: `unreal.InstancedFoliageActor` у 4.27 не має жодної функції, тож зі
-скрипта не можна ні додати, ні прочитати, ні зняти інстанс. HISM на
-блюпринт-акторі — не заміна: немає відсічення на тип і правил розкладки, а
-`consolidate_assets` його зносить. Справжній фоліедж — `AInstancedFoliageActor`
-на рівень з одним HISM на `UFoliageType`; зберігається з картою й малюється в
-готовій грі (імена класів є у `BrickRigsSteam-Win64-Shipping.exe`).
+Why: in 4.27 `unreal.InstancedFoliageActor` has no functions at all, so a script
+can neither add, read nor remove an instance. A HISM on a Blueprint actor is no
+substitute: there is no per-type culling and no placement rules, and
+`consolidate_assets` wipes it out. Real foliage is one `AInstancedFoliageActor`
+per level with one HISM per `UFoliageType`; it is saved with the map and
+rendered in the shipped game (the class names are present in
+`BrickRigsSteam-Win64-Shipping.exe`).
 
-**Кожна зміна йде через `FFoliageInfo` у `Foliage.dll`, ніколи через HISM
-напряму:** модкіт додав `UInstancedStaticMeshComponent::AddInstance` параметр
-`BodyIndex`, а таблиця віртуальних методів `UPrimitiveComponent` зсунута.
-Експорти `Foliage.dll` у модкіті збігаються зі стоковими повністю
-(374/374) — тому лінкуватися до неї безпечно.
+**Every change goes through `FFoliageInfo` in `Foliage.dll`, never through the
+HISM directly:** the ModKit added a `BodyIndex` parameter to
+`UInstancedStaticMeshComponent::AddInstance`, and the `UPrimitiveComponent`
+vtable is shifted. The exports of `Foliage.dll` in the ModKit match stock
+completely (374/374), which is why linking against it is safe.
 
-`create_foliage_type_asset` призначає меш через шлях зміни властивості
-редактора (габарити, guid, повідомлення завантаженим фоліедж-акторам) і
-ніколи не робить rename-and-recreate: актор, що ключує старий об'єкт,
-втратив би всі інстанси при завантаженні. `add_foliage_type` замість
-`AddMesh()`: той не ідемпотентний — на другому виклику `check()` кладе
-редактор.
+`create_foliage_type_asset` assigns the mesh through the editor's
+property-change path (bounds, guid, notifying the loaded foliage actors) and
+never does rename-and-recreate: an actor keyed on the old object would lose all
+its instances on load. `add_foliage_type` is used instead of `AddMesh()`: that
+one is not idempotent, and on a second call a `check()` takes down the editor.
 
-`add_instances_by_trace` — те саме, що пензель режиму Foliage: трасування
-`FoliageTrace` з фільтром поверхонь, потім `FPotentialInstance::PlaceInstance`
-(align to normal, випадкові yaw і масштаб, Z-зсув, правила висоти, нахилу й
-радіуса типу, перевірка колізії). Інстанс іде у фоліедж-актор **того рівня,
-якому належить влучена поверхня** (`Base->GetComponentLevel()`). Маски
-вершинного кольору й ваги шарів ландшафту **не відтворені** — типи, що на них
-покладаються, лягають без цього фільтра. У лог іде `N placed, M without
-surface, K rejected by type rules`. `add_instances_from_actors` бере трансформ
-із першого `StaticMeshComponent`, бо у `BP_BreakableProp` меш стоїть на 90°
-від кореня; `destroy_actors` — лише в повному редакторі.
+`add_instances_by_trace` is the same as the Foliage mode brush: a
+`FoliageTrace` with a surface filter, then `FPotentialInstance::PlaceInstance`
+(align to normal, random yaw and scale, Z offset, the type's height, slope and
+radius rules, collision check). The instance goes into the foliage actor **of
+the level that owns the surface that was hit** (`Base->GetComponentLevel()`).
+Vertex color masks and landscape layer weights are **not reproduced**: types
+that rely on them are placed without that filter. The log gets `N placed,
+M without surface, K rejected by type rules`. `add_instances_from_actors` takes
+the transform from the first `StaticMeshComponent`, because in
+`BP_BreakableProp` the mesh sits at 90° from the root; `destroy_actors` works
+only in the full editor.
 
-### `BRMKLandscapeTools` — ландшафтні сплайни
+### `BRMKLandscapeTools` — landscape splines
 
 ```python
 L = unreal.BRMKLandscapeTools
-proxies = L.find_landscape_proxies()                    # ландшафт і стрімінгові проксі
+proxies = L.find_landscape_proxies()                    # the landscape and its streaming proxies
 L.get_or_create_splines_component(proxy)
 spec = unreal.BRMKLandscapeMeshSpec()                   # mesh, scale, forward_axis, up_axis,
                                                         # scale_to_width, center_h, center_adjust, material_overrides
@@ -410,242 +439,299 @@ cps = L.add_spline(proxy, [unreal.Vector(...), ...], [spec, ...], half_width=200
                    closed_loop=False, update_collision=True)
 L.get_control_points(proxy); L.get_segments(proxy)
 L.count_control_points(proxy); L.count_segments(proxy)
-L.delete_control_points(proxy, cps)                    # лише СВОЇ точки + їхні сегменти (Raceway має 58 власних!)
-L.delete_all_splines(proxy)                             # УСІ сплайни карти; рельєф, уже застосований на класичному ландшафті, НЕ повертається
-rc = L.apply_splines(proxy, edit_layer_name="None")     # 0 синхронно (класичний, в один бік); 1 у чергу шару;
-                                                        # -2 немає LandscapeInfo, -3 немає сплайнів, -4 немає шару, -5 apply впав
+L.delete_control_points(proxy, cps)                    # only YOUR OWN points + their segments (Raceway has 58 of its own!)
+L.delete_all_splines(proxy)                             # ALL splines of the map; terrain already applied on a classic landscape is NOT restored
+rc = L.apply_splines(proxy, edit_layer_name="None")     # 0 synchronous (classic, one-way); 1 queued to the layer;
+                                                        # -2 no LandscapeInfo, -3 no splines, -4 no layer, -5 apply failed
 L.has_layers_content(proxy); L.is_landscape_up_to_date(proxy)
-L.ensure_splines_reserved_layer(proxy, "Splines")       # лише edit layers: індекс шару або -1
-L.has_layer_info(proxy, "Road")                         # чи призначено layer-info з таким іменем
-z = L.get_height_at_location(proxy, unreal.Vector(x, y, 0))   # bool + один out: Python віддає значення або None (поза ландшафтом)
+L.ensure_splines_reserved_layer(proxy, "Splines")       # edit layers only: layer index or -1
+L.has_layer_info(proxy, "Road")                         # whether a layer info with this name is assigned
+z = L.get_height_at_location(proxy, unreal.Vector(x, y, 0))   # bool + one out: Python returns the value or None (outside the landscape)
 L.show_spline_editor_mesh(proxy, True)
 ```
 
-Навіщо: Python 4.27 бачить у `ULandscapeSplinesComponent` один метод і не
-може створити ні контрольної точки, ні сегмента — масиви protected із
-friend-доступом, а інструмент сплайнів редактора (`FLandscapeToolSplines`)
-локальний для `LandscapeEditor`. Усе потрібне досяжне з рантаймового модуля
-`Landscape`, чиї експорти в модкіті збігаються зі стоковими 4.27 повністю
-(1036/1036). `add_spline` будує точки й сегменти так само, як
-`FLandscapeToolSplines::AddControlPoint/AddSegment`; `layer_name` малює
-ваговий шар лише коли на ландшафті є layer-info з таким іменем
+Why: Python in 4.27 sees one method on `ULandscapeSplinesComponent` and cannot
+create either a control point or a segment: the arrays are protected with
+friend access, and the editor's spline tool (`FLandscapeToolSplines`) is local
+to `LandscapeEditor`. Everything needed is reachable from the runtime module
+`Landscape`, whose exports in the ModKit match stock 4.27 completely
+(1036/1036). `add_spline` builds points and segments the same way as
+`FLandscapeToolSplines::AddControlPoint/AddSegment`; `layer_name` paints a
+weight layer only when the landscape has a layer info with that name
 (`has_layer_info`).
 
-`apply_splines` на класичному ландшафті — `ULandscapeInfo::ApplySplines`,
-синхронно і **в один бік**; на ландшафті з шарами редагування —
-`UpdateLandscapeSplines` у зарезервований шар (інакше названий, інакше
-перший), розв'язується наступними тіками (`is_landscape_up_to_date`).
-Зарезервований шар (`ensure_splines_reserved_layer`) робить повторний apply
-заміною, а не накопиченням. `FLandscapeSplineMeshEntry` не `BlueprintType`,
-тому UHT відкидає його в сигнатурі — звідси дзеркало `FBRMKLandscapeMeshSpec`.
+On a classic landscape `apply_splines` is `ULandscapeInfo::ApplySplines`,
+synchronous and **one-way**; on a landscape with edit layers it is
+`UpdateLandscapeSplines` into the reserved layer (otherwise the named one,
+otherwise the first), resolved over the following ticks
+(`is_landscape_up_to_date`). The reserved layer (`ensure_splines_reserved_layer`)
+makes a repeated apply a replacement rather than an accumulation.
+`FLandscapeSplineMeshEntry` is not a `BlueprintType`, so UHT rejects it in a
+signature; hence the mirror `FBRMKLandscapeMeshSpec`.
 
-**Заміряно на живому редакторі:** `FBodyInstance` у модкіті на 80 байт
-більший (400 → 480), тож `ULandscapeSplineControlPoint` 784 → 864 і
-`ULandscapeSplineSegment` 728 → 880, а `FLandscapeSplineSegmentConnection` —
-**56 байт замість 24** (Fluppisoft розширив структуру з'єднання). Тому жодне
-поле точки чи сегмента не пишеться за зміщенням: усі — через `FProperty`
-(`Location`, `Width`, `ConnectedSegments`, `Connections[i].ControlPoint /
-SocketName / TangentLen`, `SplineMeshes` через `FScriptArrayHelper`). Перша
-версія з прямим записом `Connections` була б тихою порчею пам'яті — її
-зупинила перевірка розміру структури, яка тепер лишилась як запобіжник для
-`FLandscapeSplineConnection` (єдина, що копіюється як значення). З Python
-властивості точок (`width`, `location`...) **не читаються** —
-«protected and cannot be read» — бо вони `EditAnywhere` без
-`BlueprintReadWrite`; тримай те, що повернув `add_spline`, і питай C++.
+**Measured on the live editor:** in the ModKit `FBodyInstance` is 80 bytes
+larger (400 → 480), so `ULandscapeSplineControlPoint` is 784 → 864 and
+`ULandscapeSplineSegment` 728 → 880, and `FLandscapeSplineSegmentConnection` is
+**56 bytes instead of 24** (Fluppisoft extended the connection struct). That is
+why no field of a point or segment is written by offset: all go through
+`FProperty` (`Location`, `Width`, `ConnectedSegments`, `Connections[i].ControlPoint /
+SocketName / TangentLen`, `SplineMeshes` through `FScriptArrayHelper`). The first
+version, with a direct write to `Connections`, would have been silent memory
+corruption; it was stopped by a struct size check, which now remains as a
+safeguard for `FLandscapeSplineConnection` (the only one copied by value). From
+Python, point properties (`width`, `location`...) **cannot be read**
+("protected and cannot be read") because they are `EditAnywhere` without
+`BlueprintReadWrite`; keep what `add_spline` returned and ask C++.
 
-ABI в цьому файлі: `ULandscapeSplineControlPoint` / `Segment` — прямі
-нащадки `UObject`, тож їхні редакторські віртуали (`UpdateSplinePoints`,
-`AutoCalcRotation`) кличуться через таблицю — вони `MinimalAPI`, не
-експортовані, але таблиця `CoreUObject` в модкіті не змінена.
-`ULandscapeSplinesComponent` — нащадок `UPrimitiveComponent` зі зсунутою
-таблицею: жоден його віртуал не викликається, protected-масиви читаються
-рефлексією. `ALandscapeProxy` — `AActor`: без некваліфікованих віртуалів
-(`GetLandscapeActor`, `HasLayersContent`), без читання членів за зміщенням
-(`SplineComponent` через рефлексію, `LandscapeActor` через `ULandscapeInfo`).
+ABI in this file: `ULandscapeSplineControlPoint` / `Segment` are direct
+subclasses of `UObject`, so their editor virtuals (`UpdateSplinePoints`,
+`AutoCalcRotation`) are called through the vtable: they are `MinimalAPI` and not
+exported, but the `CoreUObject` vtable is unchanged in the ModKit.
+`ULandscapeSplinesComponent` is a subclass of `UPrimitiveComponent` with a
+shifted vtable: none of its virtuals are called, and the protected arrays are
+read through reflection. `ALandscapeProxy` is an `AActor`: no unqualified
+virtuals (`GetLandscapeActor`, `HasLayersContent`), no member reads by offset
+(`SplineComponent` through reflection, `LandscapeActor` through `ULandscapeInfo`).
 
-### `BRMKDiagTools` — проби розкладки класів
+### `BRMKDiagTools` — class layout probes
 
 ```python
 D = unreal.BRMKDiagTools
-D.check_class_layouts()          # ["Class|compiled|runtime|OK" або "...|MISMATCH", ..., "MISMATCHES|n"]
-D.count_layout_mismatches()      # 0 = кожне зміщення члена, яке використовує плагін, надійне
-D.get_property_offset(unreal.Actor.static_class(), "RootComponent")   # байт або -1
-D.get_bridge_version()           # "1.2.0" плюс дата й час збірки — щоб відрізнити стару DLL від свіжої
-D.list_bridge_libraries()        # кожен клас BRMK* у редакторі з кількістю функцій
+D.check_class_layouts()          # ["Class|compiled|runtime|OK" or "...|MISMATCH", ..., "MISMATCHES|n"]
+D.count_layout_mismatches()      # 15 on ModKit 1.10.7 and 1.11.6, all expected (FBodyInstance grew); see below
+D.get_property_offset(unreal.Actor.static_class(), "RootComponent")   # offset in bytes, or -1
+D.get_bridge_version()           # "BRMKBridge 1.2.1 built <compile date> <time>"
+D.list_bridge_libraries()        # every BRMK* class in the editor with its function count
 ```
 
-Навіщо: модкіт — ліцензійна збірка 4.27, у якої модуль `Engine` відрізняється
-від стокового приблизно сотнею експортів, і серед відмінностей — нові
-віртуальні функції. Віртуал, доданий посередині класу, зсуває всі наступні
-слоти таблиці; член, доданий будь-де, зсуває всі наступні зміщення. Код,
-скомпільований під стокові заголовки, читає не те поле або стрибає не в ту
-функцію, а помилка — access violation без повідомлення, або тихо хибні дані.
+Why: the ModKit is a licensee build of 4.27 whose `Engine` module differs from
+stock by roughly a hundred exports, and among the differences are new virtual
+functions. A virtual added in the middle of a class shifts every following
+vtable slot; a member added anywhere shifts every following offset. Code
+compiled against the stock headers reads the wrong field or jumps into the
+wrong function, and the failure is an access violation with no message, or
+silently wrong data.
 
-Довести цілість таблиці віртуальних методів проба не може, але РОЗМІР класу
-порівняти дешево: `sizeof(T)`, зашитий у DLL, проти
-`UStruct::GetStructureSize()` того самого `UClass` у живому редакторі. Рівні
-розміри роблять доданий член малоймовірним; розбіжність — доказ, що читання
-членів цього класу з плагіна небезпечне. Пробуються 30 класів (від `UObject`
-і `AActor` до `ALandscape`, `UFoliageType`, `UBlueprint`) і 3 структури
-(`FHitResult`, `FBodyInstance`, `FTransform`). **`check_class_layouts()`
-запускати після кожної перезбірки** — і читати відповідь перш ніж довіряти
-будь-якому інлайновому аксесору. З MCP це `ue_diag`.
+The probe cannot prove that the vtable is intact, but comparing the class SIZE
+is cheap: `sizeof(T)` baked into the DLL versus
+`UStruct::GetStructureSize()` of the same `UClass` in the live editor. Equal
+sizes make an added member unlikely; a mismatch is proof that reading members
+of that class from the plugin is unsafe. 30 classes are probed (from `UObject`
+and `AActor` to `ALandscape`, `UFoliageType`, `UBlueprint`) and 4 structs
+(`FHitResult`, `FBodyInstance`, `FTransform`, `FWorldContext`). **Run
+`check_class_layouts()` after every rebuild**, and read the answer before
+trusting any inline accessor. From MCP this is `ue_diag`.
 
-## Пастки Python, спіймані на живій перевірці 1.2
+On ModKit 1.10.7 and 1.11.6 the result is 15 mismatches, all of them classes
+that contain an `FBodyInstance` (400 bytes in stock, 480 in the ModKit). They
+are expected: the plugin never reads their members by offset. What must be
+`OK` are `FHitResult`, `FWorldContext`, `FTransform`, `UObject`, `AActor`,
+`UActorComponent` and `USceneComponent`; `ue_diag` reports `ok: false` only if
+one of those differs.
 
-* **Конструктори структур не беруть аргументів.** `unreal.FloatInterval(0.5, 1.5)`
-  і `unreal.Int32Interval(1, 2)` дають `TypeError: call() takes at most 0
-  arguments`; правильно `iv = unreal.FloatInterval(); iv.set_editor_property("min", 0.5)`.
-  `unreal.Box(min, max)` при цьому працює.
-* **`bool` + один out-параметр** повертає САМЕ значення або `None`, а не
-  кортеж (`get_height_at_location`, як і `get_level_viewport_camera_info`).
-* `EditorAssetLibrary.duplicate_asset` для карти повертає `None`; копія рівня
-  робиться через `EditorLoadingAndSavingUtils.save_map(world, new_path)`.
-* `EditorLevelLibrary.new_level` на наявному шляху повертає `False` і нічого
-  не робить — вантажити й чистити.
-* `destroy_actor` не зносить `InstancedFoliageActor` — інстанси переживають
-  «очистку» рівня; прибирати через `remove_all_instances`.
+## Python traps caught during the live verification of 1.2
 
-## Відома проблема: краш редактора в простої
+* **Struct constructors take no arguments.** `unreal.FloatInterval(0.5, 1.5)`
+  and `unreal.Int32Interval(1, 2)` give `TypeError: call() takes at most 0
+  arguments`; the right way is `iv = unreal.FloatInterval(); iv.set_editor_property("min", 0.5)`.
+  `unreal.Box(min, max)`, on the other hand, works.
+* **`bool` + one out parameter** returns JUST the value or `None`, not a
+  tuple (`get_height_at_location`, like `get_level_viewport_camera_info`).
+* `EditorAssetLibrary.duplicate_asset` returns `None` for a map; a level copy
+  is made with `EditorLoadingAndSavingUtils.save_map(world, new_path)`.
+* `EditorLevelLibrary.new_level` on an existing path returns `False` and does
+  nothing; load the level and clear it instead.
+* `destroy_actor` does not remove the `InstancedFoliageActor`: instances survive
+  a "cleanup" of the level; remove them with `remove_all_instances`.
 
-Тричі за день (21:02, 21:10, 21:24) редактор падав у ПРОСТОЇ — за 8 хв, 18 с і
-6 хв після останньої Python-команди, без нових команд у лозі:
-`Assertion failed: Count>0 [UnrealType.h:3302]` у
-`FScriptArrayHelper::AddUninitializedValues`, стек через `python37.dll` і
-`BrickRigsModKitSteam-PythonScriptPlugin.dll`. Перший раз — у редакторі зі
-СТАРОЮ DLL моста, тож міст не причина; це щось відкладене в Python-плагіні
-модкіта (збирач сміття або тік). Збережене жодного разу не постраждало.
-Страховка: зберігати після кожного кроку і не тримати відкритий редактор
-«про запас» — конвеєр FlatOut і так перезапускає його перед кожною сценою.
-Дампи: `Saved/Logs/unreal-v0-2026.09.15-*.dmp`.
+## Known issue: `Assertion failed: Count>0` (not idle, not the bridge)
 
-## Дефекти, виправлені після розбору коду
+Three times in one day (21:02, 21:10, 21:24) the editor died with
+`Assertion failed: Count>0 [UnrealType.h:3302]` in
+`FScriptArrayHelper::AddUninitializedValues`, stack through `python37.dll` and
+`BrickRigsModKitSteam-PythonScriptPlugin.dll`, 8 min, 18 s and 6 min after the
+last Python command in the log, so it looked like a crash while idle. The
+same assertion is in an editor log from 2026-08-29, one day before BRMKBridge
+existed.
 
-Три речі, які код робив не так, як обіцяв. Жодна з них не давала помилки — саме
-тому й прожили довго.
+The cause, found on 2026-09-25: Python code that adds an empty sequence to an
+`unreal.Array`. `arr + []`, `arr += []` and `arr.extend([])` all go through
+`FPyWrapperArray::ConcatInplace` (PythonScriptPlugin, `PyWrapperArray.cpp`),
+which calls `FScriptArrayHelper::AddValues(0)` without a check, and
+`AddUninitializedValues` has `check(Count>0)`. Reproduced on purpose:
+`unreal.Array(int) + []` kills the editor, while `list(a) + []` and an
+`unreal.Array` plus a non-empty list are fine. The crashing command never
+logs anything or answers, which is why the log looked idle; the stack shows
+Python code running on the game thread, called from the Python plugin, which
+is where remote commands run. On 2026-09-25 the culprit was a helper script
+that added the results of `get_dirty_content_packages()` and
+`get_dirty_map_packages()` when both were empty.
 
-### `add_function_graph` тихо з'їдав наявну функцію
+Rule: convert first, `list(a) + list(b)`. Dumps of the 2026-09-15 crashes:
+`Saved/Logs/unreal-v0-2026.09.15-*.dmp`.
 
-`CreateNewGraph` на збігу імені **не відмовляє**. `BlueprintEditorUtils.cpp:2318`
-знаходить наявний граф, кидає `ensureMsgf` (а в Shipping його немає взагалі) і
-**розйменовує старий**: `ExistingGraph->Rename(nullptr, ...)`. Граф лишається у
-`FunctionGraphs` під автозгенерованим іменем, а `FindGraph` віддає вже новий,
-порожній. Уся логіка старої функції зникає, і ніде жодного повідомлення.
+## Defects fixed after a code review
 
-Редактор так не робить — він перед створенням кличе `FindUniqueKismetName`
-(`BlueprintEditor.cpp:8246`). Але унікалізація тут була б неправильним
-лікуванням: конвеєр переганяє той самий ланцюжок повторно, і від другого виклику
-чекають ту саму функцію, а не `FN_Щось_1`. Тому виклик став **ідемпотентним** —
-повертає наявний граф і нічого не створює. Перегенерувати вміст:
-`clear_graph` + `paste_nodes`.
+Three things the code did differently from what it promised. None of them
+produced an error, which is exactly why they lived so long.
 
-Регресія на `/FlatOut/_Scratch/BP_BridgeRegression`: чотири параметри до
-повторного виклику, ті самі чотири після, графів 3 і 3 — сироти не з'являється.
+### `add_function_graph` silently ate an existing function
 
-### `compile_blueprint` обіцяв кількість помилок, а віддавав 0/1
+On a name collision `CreateNewGraph` **does not refuse**. `BlueprintEditorUtils.cpp:2318`
+finds the existing graph, fires an `ensureMsgf` (which does not exist in
+Shipping at all) and **renames the old one out of the way**:
+`ExistingGraph->Rename(nullptr, ...)`. The graph stays in `FunctionGraphs` under
+an autogenerated name, and `FindGraph` now returns the new, empty one. All the
+logic of the old function disappears, with no message anywhere.
 
-Коментар казав «Returns the number of errors reported», код —
-`Status == BS_Error ? 1 : 0`. Рушій кількості не віддає взагалі. Опис виправлено.
+The editor does not do this: before creating, it calls `FindUniqueKismetName`
+(`BlueprintEditor.cpp:8246`). But making the name unique would be the wrong cure
+here: the pipeline reruns the same chain, and the second call is expected to
+return the same function, not `FN_Something_1`. So the call became
+**idempotent**: it returns the existing graph and creates nothing. To
+regenerate the contents: `clear_graph` + `paste_nodes`.
 
-Гірше було інше: **попередження в цьому числі невидимі**. Блюпринт зі статусом
-`BS_UpToDateWithWarnings` — відв'язаний пін, недосяжний вузол — рахувався чистим
-успіхом. Тому додано `get_blueprint_status(bp)`, який віддає статус рядком:
-`UpToDate`, `UpToDateWithWarnings`, `Error`, `Dirty`.
+Regression test on `/FlatOut/_Scratch/BP_BridgeRegression`: four parameters
+before the repeated call, the same four after, 3 graphs and 3 graphs; no orphan
+appears.
 
-### `paste_nodes` повертав `-2`, і про це ніде не було сказано
+### `compile_blueprint` promised an error count but returned 0/1
 
-Код віддає `-2`, коли схема відмовилась приймати текст
-(`CanImportNodesFromText`), але ані заголовок, ані README, ані Python-стаб цього
-не згадували. Відмову схеми легко прочитати як «вставилось нуль вузлів» — а це
-геть інша причина, і шукати її треба в іншому місці.
+The comment said "Returns the number of errors reported", the code said
+`Status == BS_Error ? 1 : 0`. The engine does not return a count at all. The
+description has been fixed.
 
-## ПАСТКА, спільна для всього нового API
+Something else was worse: **warnings are invisible in that number**. A Blueprint
+with the status `BS_UpToDateWithWarnings` (an unlinked pin, an unreachable node)
+counted as a clean success. That is why `get_blueprint_status(bp)` was added; it
+returns the status as a string: `UpToDate`, `UpToDateWithWarnings`, `Error`,
+`Dirty`.
 
-**Вихідні параметри C++ приходять у Python КОРТЕЖЕМ ПОВЕРНЕННЯ, а не
-аргументами.**
+### `paste_nodes` returned `-2`, and this was documented nowhere
+
+The code returns `-2` when the schema refused to accept the text
+(`CanImportNodesFromText`), but neither the header, nor the README, nor the
+Python stub mentioned it. A schema refusal is easy to read as "zero nodes
+pasted", yet that is an entirely different cause, and it has to be looked for
+somewhere else.
+
+## A TRAP shared by the entire new API
+
+**C++ output parameters arrive in Python as a RETURN TUPLE, not as
+arguments.**
 
 ```python
-n, mean, p10, p50, p90 = V.measure_regions(rects, False)    # правильно
+n, mean, p10, p50, p90 = V.measure_regions(rects, False)    # correct
 V.measure_regions(rects, False, mean, p10, p50, p90)        # TypeError
 ```
 
-Читаючи сигнатуру C++, подумки переноси всі `Out*` у результат.
+When reading a C++ signature, mentally move every `Out*` into the result.
 
-## Встановлення
+## Installation
 
-1. Скопіювати теку плагіна в `BrickRigs/Plugins/BRMKBridge`.
-2. У `BrickRigs.uproject` перевірити запис плагіна. **Пастка:** побачивши теку
-   без бінарників, редактор сам дописує `"Enabled": false`, і далі плагін
-   навіть не сканується. Має бути `true`.
-3. Ознака успіху в лозі: `LogPluginManager: Mounting plugin BRMKBridge`.
+The prebuilt DLL targets Brick Rigs Mod Kit **1.11.6** (UE 4.27.2, build id
+`1.0` in `Binaries/Win64/BrickRigsModKitSteam.modules`). `<BrickRigs>` below
+is the Mod Kit project folder, the one with `BrickRigs.uproject`.
 
-## Налаштування редактора, без яких скриптування ламається
+1. Close the editor.
+2. Put this repository into the project's plugins folder, so that
+   `<BrickRigs>/Plugins/BRMKBridge/BRMKBridge.uplugin` exists:
+   ```
+   git clone https://kilivanchik.cc/Kilivanchik/BRMKBridge.git "<BrickRigs>/Plugins/BRMKBridge"
+   ```
+   Without Git: download
+   <https://kilivanchik.cc/Kilivanchik/BRMKBridge/archive/main.zip>, extract it
+   and rename the extracted folder to `BRMKBridge`.
+3. In `<BrickRigs>/BrickRigs.uproject`, the `"Plugins"` list must contain
+   `{"Name": "BRMKBridge", "Enabled": true}` and
+   `{"Name": "PythonScriptPlugin", "Enabled": true}` (the stock 1.11.6 project
+   enables neither). **Trap:** on seeing the plugin folder without binaries,
+   the editor itself writes `"Enabled": false`, and from then on the plugin is
+   not even scanned. It must be `true`.
+4. Start the editor. Sign of success in `<BrickRigs>/Saved/Logs/BrickRigs.log`:
+   `LogPluginManager: Mounting plugin BRMKBridge`. In the editor's Python,
+   `unreal.BRMKDiagTools.get_bridge_version()` returns the version.
 
-Плагін працює у зв'язці з живим Python усередині відкритого редактора (штатний
-канал **Python Remote Execution**, ним же користується `@runreal/unreal-mcp`).
-Два налаштування самого редактора впливають на це напряму.
+To drive the editor from an AI agent you also need Python remote execution and
+the MCP server: see [docs/INSTALL.md](https://kilivanchik.cc/Kilivanchik/brmk-claude-plugin/src/branch/main/docs/INSTALL.md) of
+brmk-claude-plugin.
 
-### Зняти «Use Less CPU when in Background» (уже в конфігу проєкту)
+**After a Mod Kit update** the editor may refuse to load the DLL ("incompatible
+or missing module"): remove the folder (or set `"Enabled": false`) and look
+for a newer build here, or rebuild it (see [Building](#building); needs the UE
+4.27 source and MSVC 14.29). The update also replaces `BrickRigs.uproject`, so
+re-enable `BRMKBridge` and `PythonScriptPlugin` there.
+
+## Editor settings without which scripting breaks
+
+The plugin works together with live Python inside the open editor (the built-in
+**Python Remote Execution** channel, which the brmk MCP server uses; the
+first client was `@runreal/unreal-mcp`, since replaced).
+Two settings of the editor itself affect this directly.
+
+### Turn off "Use Less CPU when in Background" (already in the project config)
 
 `Editor Preferences -> General -> Performance -> Use Less CPU when in Background`
-(у конфігу — `bThrottleCPUWhenNotForeground` у секції
+(in the config: `bThrottleCPUWhenNotForeground` in the section
 `[/Script/UnrealEd.EditorPerformanceSettings]`).
 
-**За замовчуванням воно `True`, і це ламає всю роботу зі скрипта, щойно ви
-перемкнетесь у інше вікно.** Редактор починає тікати в рази рідше, і разом із
-частотою кадрів помирає:
+**By default it is `True`, and that breaks all scripted work as soon as you
+switch to another window.** The editor starts ticking several times less often,
+and along with the frame rate these die:
 
-* **канал Python Remote Execution** — вузол перестає відповідати на пошук;
-  заміряно: ping мовчав 45 секунд і 15 спроб, хоча процес живий і
-  `Responding = True`;
-* **черга знімків** — `AutomationLibrary.take_high_res_screenshot` лише СТАВИТЬ
-  запит, а розв'язують його наступні кадри. Кадрів немає — файл не з'являється
-  ніколи, і при цьому НІЯКОЇ помилки не буде: виклик повертає успіх.
+* **the Python Remote Execution channel**: the node stops answering discovery;
+  measured: ping was silent for 45 seconds and 15 attempts, although the process
+  was alive and `Responding = True`;
+* **the capture queue**: `AutomationLibrary.take_high_res_screenshot` only QUEUES
+  a request, and the following frames resolve it. No frames, and the file never
+  appears, and there is NO error whatsoever: the call returns success.
 
-Заміряно до і після, при фокусі в іншому застосунку:
+Measured before and after, with focus in another application:
 
-| | `True` (дефолт) | `False` |
+| | `True` (default) | `False` |
 |---|---|---|
-| знімків вдалося | 0 з 3 | **3 з 3** |
-| час на знімок | не виходив | 5 с |
-| відповідь каналу | тиша 45 с | 6 с |
+| captures succeeded | 0 of 3 | **3 of 3** |
+| time per capture | never produced | 5 s |
+| channel response | silent for 45 s | 6 s |
 
-Це вже стоїть у `BrickRigs/Config/DefaultEditorSettings.ini` (див. нижче).
-Якщо при вимкненому налаштуванні канал усе одно мовчить, причина інша, і
-обидві заміряні: **згорнуте вікно** (не малює й не тікає взагалі, див. «Межа,
-яку не обійти») або **редактор виконує довгу команду іншого клієнта** —
-`PythonScriptRemoteExecution` тримає одне командне з'єднання і виконує
-команди синхронно в ігровому потоці, тож новий клієнт не дочекається
-зворотного підключення, доки та команда не завершиться.
+This is already set in `BrickRigs/Config/DefaultEditorSettings.ini` (see below).
+If the channel is still silent with the setting off, the cause is something
+else, and both were measured: **a minimized window** (it does not render or tick
+at all; see "A limit that cannot be worked around") or **the editor is running a
+long command from another client**: `PythonScriptRemoteExecution` holds one
+command connection and runs commands synchronously on the game thread, so a new
+client will not get the editor's connect-back until that command finishes.
 
-**Console-змінні тут не допоможуть, не витрачайте на них час.**
-`t.IdleWhenNotForeground` і `Slate.bAllowThrottling` у модкіті й так `0`
-(перевірено ехом cvar у журнал рушія), а `Slate.AllowThrottling` і
-`Slate.ThrottleRealtimeViewportsWhenNotForeground` узагалі не існують у 4.27 —
-це імена з UE5.
+**Console variables will not help here; do not waste time on them.**
+`t.IdleWhenNotForeground` and `Slate.bAllowThrottling` are already `0` in the
+ModKit (checked by echoing the cvar into the engine log), and
+`Slate.AllowThrottling` and `Slate.ThrottleRealtimeViewportsWhenNotForeground`
+do not exist in 4.27 at all; those are UE5 names.
 
-**А от із Python виставити МОЖНА** — просто клас не лежить у просторі імен
-`unreal` (`hasattr(unreal, "EditorPerformanceSettings")` -> `False`), і через це
-легко вирішити, що його нема. Він дістається через `load_object` і діє з
-наступного кадру, без перезапуску й без крадіжки фокусу:
+**But it CAN be set from Python**: the class just is not in the `unreal`
+namespace (`hasattr(unreal, "EditorPerformanceSettings")` -> `False`), which
+makes it easy to conclude that it does not exist. It is reachable through
+`load_object` and takes effect from the next frame, with no restart and no
+focus stealing:
 
 ```python
 cls = unreal.load_object(None, "/Script/UnrealEd.EditorPerformanceSettings")
 cdo = unreal.get_default_object(cls)
-cdo.set_editor_property("bThrottleCPUWhenNotForeground", False)   # ім'я C++, не snake_case
+cdo.set_editor_property("bThrottleCPUWhenNotForeground", False)   # the C++ name, not snake_case
 ```
 
-Щоб налаштування пережило перезапуски, є два місця, і обидва перевірені:
+For the setting to survive restarts there are two places, and both were
+verified:
 
-* **галочка в UI** — вона пише в `<рушій>/Engine/Saved/Config/Windows/EditorSettings.ini`
-  (файл користувача, останній шар ієрархії, тому виграє в усіх);
-* **конфіг проєкту** `BrickRigs/Config/DefaultEditorSettings.ini` — саме
-  `DefaultEditorSettings`, а не `DefaultEditorPerProjectUserSettings`: у класу
-  `UEditorPerformanceSettings` `ClassConfigName = EditorSettings`, тож із
-  «PerProjectUserSettings» його ніхто ніколи не читає. Перевірено на сусідньому
-  класі з тим самим конфігом: `Engine/Config/BaseEditorSettings.ini` дає
-  `bSendUsageData=True`, `BrickRigs/Config/DefaultEditorSettings.ini` — `False`,
-  і живий CDO читає `False`, тобто шар проєкту працює.
+* **the checkbox in the UI**: it writes to `<engine>/Engine/Saved/Config/Windows/EditorSettings.ini`
+  (the user file, the last layer of the hierarchy, so it wins over all others);
+* **the project config** `BrickRigs/Config/DefaultEditorSettings.ini`, and
+  specifically `DefaultEditorSettings`, not `DefaultEditorPerProjectUserSettings`:
+  the class `UEditorPerformanceSettings` has `ClassConfigName = EditorSettings`,
+  so nobody ever reads it from "PerProjectUserSettings". Verified on a
+  neighboring class with the same config: `Engine/Config/BaseEditorSettings.ini`
+  gives `bSendUsageData=True`, `BrickRigs/Config/DefaultEditorSettings.ini`
+  gives `False`, and the live CDO reads `False`, so the project layer works.
 
 ```ini
 ; BrickRigs/Config/DefaultEditorSettings.ini
@@ -654,200 +740,208 @@ bThrottleCPUWhenNotForeground=False
 bMonitorEditorPerformance=False
 ```
 
-Порада на майбутнє: перш ніж вибирати файл, дізнайтеся `ClassConfigName` класу.
-Порада з форумів «пишіть в обидва файли, це ж безкоштовно» коштувала одного
-мертвого запису, який виглядав як робочий.
+Advice for the future: before choosing a file, find out the class's
+`ClassConfigName`. The forum advice "write to both files, it's free" cost one
+dead entry that looked like a working one.
 
-**Межа, яку не обійти:** згорнуте вікно Windows не малює взагалі, тож ані
-знімка, ані каналу. Це не налаштовується — вікно має лишатися видимим, хай і
-неактивним. Якщо потрібна автоматизація і при згорнутому вікні, єдиний спосіб —
-розгортати його програмно через `ShowWindow(hwnd, SW_SHOWNOACTIVATE)`: вікно
-повертається на екран, але фокус у користувача не забирає.
+**A limit that cannot be worked around:** a minimized window on Windows does not
+render at all, so there is neither capture nor channel. This cannot be
+configured: the window must stay visible, even if inactive. If automation is
+also needed with the window minimized, the only way is to restore it
+programmatically with `ShowWindow(hwnd, SW_SHOWNOACTIVATE)`: the window comes
+back on screen but does not take focus away from the user.
 
-### РЕКОМЕНДОВАНО: увімкнути Python Developer Mode
+### RECOMMENDED: enable Python Developer Mode
 
 `Editor Preferences -> Plugins -> Python -> Developer Mode`
-(`bDeveloperMode` у `[/Script/PythonScriptPlugin.PythonScriptPluginUserSettings]`).
+(`bDeveloperMode` in `[/Script/PythonScriptPlugin.PythonScriptPluginUserSettings]`).
 
-Він генерує `BrickRigs/Intermediate/PythonStub/unreal.py` — **повний перелік
-Python-API саме вашої збірки модкіта** з типами аргументів і описами. У
-модкіті це ~15.7 МБ і ~275 тисяч рядків.
+It generates `BrickRigs/Intermediate/PythonStub/unreal.py`: **a complete listing
+of the Python API of exactly your ModKit build**, with argument types and
+descriptions. For ModKit 1.11.6 that is ~15.8 MB and ~279 thousand lines.
 
-Навіщо: API модкіта відрізняється від стокового UE, і кожна перевірка «а чи є
-така функція» коштує запуску або живого виклику. Зі стабом це `grep`. Реальні
-приклади, кожен з яких інакше коштував окремої проби:
+Why: the ModKit's API differs from stock UE, and every "does such a function
+exist" check costs a launch or a live call. With the stub it is a `grep`. Real
+examples, each of which would otherwise have cost a separate probe:
 
-* тип бокса колізії зветься `KBoxElem`, а не `BoxElem` чи `KShapeElemBox`;
-* вхід `Clamp` у графі матеріалу — це `""`, а не `"Input"`;
-* `MaterialExpressionVertexColor` не має виходу `RGB`, потрібна
+* the collision box type is called `KBoxElem`, not `BoxElem` or `KShapeElemBox`;
+* the `Clamp` input in a material graph is `""`, not `"Input"`;
+* `MaterialExpressionVertexColor` has no `RGB` output; you need a
   `MaterialExpressionComponentMask`;
-* `imported_material_slot_name` у `StaticMaterial` **read-only повністю**: його
-  не можна ані читати атрибутом, ані передати в конструктор. Стаб показує це
-  одним рядком — `__init__(material_interface, material_slot_name,
-  uv_channel_data)` і позначка `[Read-Only]` у списку властивостей. Тобто при
-  перезбиранні `static_materials` це поле неминуче губиться, і на це треба
-  розраховувати, а не боротися;
-* `line_trace_single` повертає САМ `HitResult` (або `None`), а не пару
-  `(bool, HitResult)`. Полів-атрибутів у `HitResult` немає взагалі —
-  тільки `to_tuple()`, у порядку аргументів конструктора (5 — `impact_point`,
-  8 — `phys_mat`, 9 — `hit_actor`).
+* `imported_material_slot_name` in `StaticMaterial` is **fully read-only**: it
+  can be neither read as an attribute nor passed to the constructor. The stub
+  shows this in one line: `__init__(material_interface, material_slot_name,
+  uv_channel_data)` and the `[Read-Only]` mark in the property list. So when
+  `static_materials` is rebuilt, this field is inevitably lost, and that has to
+  be planned for, not fought;
+* `line_trace_single` returns the `HitResult` ITSELF (or `None`), not a
+  `(bool, HitResult)` pair. `HitResult` has no attribute fields at all, only
+  `to_tuple()`, in constructor argument order (5 is `impact_point`,
+  8 is `phys_mat`, 9 is `hit_actor`).
 
-Чого стаб НЕ покаже — так це поведінки. Найдорожчий приклад: виставити
-`body_setup.collision_trace_flag = CTF_USE_COMPLEX_AS_SIMPLE` і зберегти ассет
-**недостатньо**, бо трикутну сітку для фізики UE варить під час ЗБИРАННЯ меша.
-Прапорець читається назад, профіль `BlockAll`, `is_collision_enabled()` каже
-`True` — а промінь крізь меш проходить. Лікує тільки перезбирання, і з Python
-його запускає `EditorStaticMeshLibrary.set_lod_build_settings(mesh, 0, ті самі
-налаштування)`. Заміряно: 0 з 40 променів до, 38 з 40 після.
+What the stub will NOT show is behavior. The most expensive example: setting
+`body_setup.collision_trace_flag = CTF_USE_COMPLEX_AS_SIMPLE` and saving the
+asset is **not enough**, because UE cooks the physics triangle mesh during the
+mesh BUILD. The flag reads back, the profile is `BlockAll`,
+`is_collision_enabled()` says `True`, and yet a ray passes through the mesh.
+Only a rebuild fixes it, and from Python it is triggered by
+`EditorStaticMeshLibrary.set_lod_build_settings(mesh, 0, the same settings)`.
+Measured: 0 of 40 rays before, 38 of 40 after.
 
-Стаб так само чесно показує, чого в збірці **немає** — наприклад,
-`EditorPerformanceSettings` у просторі імен `unreal` відсутній (діставати через
-`load_object`, див. вище), а `break_hit_result` немає зовсім.
+The stub is just as honest about what the build does **not have**: for
+example, `EditorPerformanceSettings` is absent from the `unreal` namespace (get
+it through `load_object`, see above), and `break_hit_result` does not exist at
+all.
 
-Друга галочка поруч, `Enable Content Browser Integration`, додає лише пункти
-меню в Content Browser і на скриптування не впливає.
+The second checkbox next to it, `Enable Content Browser Integration`, only adds
+menu items to the Content Browser and does not affect scripting.
 
-## Чому DLL зветься `BrickRigsModKitSteam-BRMKBridge.dll`
+## Why the DLL is named `BrickRigsModKitSteam-BRMKBridge.dll`
 
-Модкіт — це збірка Fluppisoft, і її модулі мають власний префікс замість
-стокового `UE4Editor-`. Плагін же збирається у звичайному дереві рушія, тому в
-його таблиці імпорту опиняється `UE4Editor-Core.dll`, якого в модкіті немає.
+The ModKit is a Fluppisoft build, and its modules carry their own prefix instead
+of the stock `UE4Editor-`. The plugin, however, is built in a regular engine
+tree, so its import table ends up with `UE4Editor-Core.dll`, which the ModKit
+does not have.
 
-Імʼя DLL у таблиці імпорту береться **з імпортної бібліотеки**, тому:
+The DLL name in the import table comes **from the import library**, so:
 
-1. `dumpbin /exports` з кожної модкітової DLL -> `.def`;
-2. `lib /def:` робить власні імпортні бібліотеки з правильними іменами;
-3. у файлі відповіді лінкера шляхи до `UE4Editor-*.lib` підмінюються на наші,
-   і `link @response` дає готову DLL.
+1. `dumpbin /exports` from every ModKit DLL -> `.def`;
+2. `lib /def:` makes our own import libraries with the correct names;
+3. in the linker response file the paths to `UE4Editor-*.lib` are replaced with
+   ours, and `link @response` produces the finished DLL.
 
-Перезбирати рушій під іншим імʼям таргета не потрібно. Скрипти:
-`make_implibs.py` (крок 1-2) і `build.ps1` (уся петля).
+There is no need to rebuild the engine under a different target name. Scripts:
+`make_implibs.py` (steps 1-2) and `build.ps1` (the whole loop).
 
-У `make_implibs.py` є одна тонкість, на якій легко зламатися: змінні в `.def`
-треба позначати `DATA`, і визначати їх наївним пошуком `@@3` не можна — у
-мангленні MSVC цифри після `@@` бувають ще й зворотними посиланнями на
-повторювані типи параметрів. Маркер стоїть одразу після **першого** `@@`.
+`make_implibs.py` has one subtlety that is easy to trip over: variables in the
+`.def` must be marked `DATA`, and they cannot be detected with a naive search
+for `@@3`: in MSVC name mangling, digits after `@@` can also be back-references
+to repeated parameter types. The marker comes right after the **first** `@@`.
 
-## Межа плагіна: свої нащадки AActor неможливі
+## Plugin boundary: custom AActor subclasses are impossible
 
-Спроба додати `ABRMKLadderVolume : AActor` дала `EXCEPTION_ACCESS_VIOLATION`
-при самому створенні актора. Причина знайшлася зіставленням експортів модуля
-`Engine`: збіг 99.86%, але розбіжності саме там, де боляче —
+An attempt to add `ABRMKLadderVolume : AActor` gave `EXCEPTION_ACCESS_VIOLATION`
+on the very creation of the actor. The cause was found by comparing the exports
+of the `Engine` module: a 99.86% match, but the differences are exactly where it
+hurts:
 
-    AActor::CanBeDamaged                у модкіті зроблена ВІРТУАЛЬНОЮ
-    AActor::PreNetReceiveSubobjects     є лише в модкіті, віртуальна
-    USceneComponent::MoveComponent      на один параметр більше
-    UPrimitiveComponent::WeldTo         віртуальна + зайвий параметр
-    UPrimitiveComponent::SyncComponentToRBPhysics   віртуальна
-    UInstancedStaticMeshComponent::AddInstance      зайвий int32 BodyIndex
+    AActor::CanBeDamaged                made VIRTUAL in the ModKit
+    AActor::PreNetReceiveSubobjects     exists only in the ModKit, virtual
+    USceneComponent::MoveComponent      one extra parameter
+    UPrimitiveComponent::WeldTo         virtual + an extra parameter
+    UPrimitiveComponent::SyncComponentToRBPhysics   virtual
+    UInstancedStaticMeshComponent::AddInstance      extra int32 BodyIndex
 
-Нові віртуальні функції зсувають таблицю віртуальних методів: наш клас
-скомпільований під стокову розкладку, рушій викликає метод за індексом і
-влучає в чужий слот. Невдала спроба лишена в `_disabled/` як памʼятка.
+New virtual functions shift the vtable: our class is compiled against the stock
+layout, the engine calls a method by index and lands in someone else's slot.
+The failed attempt is kept in `_disabled/` as a reminder.
 
-**Безпечно:** статичні бібліотеки функцій (`UBlueprintFunctionLibrary`) — у них
-немає ані власної таблиці віртуальних методів, ані створення екземплярів.
+**Safe:** static function libraries (`UBlueprintFunctionLibrary`): they have
+neither a vtable of their own nor any instance creation.
 
-**Небезпечно:** будь-який нащадок `AActor`, `UActorComponent`, `USceneComponent`,
-а також інлайнові аксесори на кшталт `GetActorLocation` чи
-`GetCharacterMovement` — вони читають члени за зміщенням. Діставатися до
-акторів лише через експортовані функції (`K2_GetActorLocation`,
-`GetComponentByClass`) або через рефлексію.
+**Unsafe:** any subclass of `AActor`, `UActorComponent`, `USceneComponent`,
+and also inline accessors such as `GetActorLocation`, `K2_GetActorLocation`
+(declared `FORCEINLINE_DEBUGGABLE`) or `GetCharacterMovement`: they read
+members by offset. Reach actors only through out-of-line exported functions
+(`GetComponentByClass`, `K2_GetComponentsByClass`, `USceneComponent::K2_GetComponentToWorld`)
+or through reflection (for example `RootComponent` via `FindFProperty`).
 
-Звідси головний висновок: **ігрова логіка має жити в блюпринті мода, а не в
-C++.** Мод пакується як контент, тож стороння DLL у нього все одно не поїде.
-Плагін лишається інструментом авторства.
+Hence the main conclusion: **game logic must live in the mod's Blueprint, not
+in C++.** A mod is packaged as content, so a third-party DLL would not ship with
+it anyway. The plugin remains an authoring tool.
 
-## Правила ABI для коду плагіна
+## ABI rules for the plugin code
 
-Виведені з тієї самої розбіжності експортів і застосовані в усіх бібліотеках
-1.2 (`BRMKActorTools.h`, `BRMKFoliageTools.h`, `BRMKLandscapeTools.h`,
-`BRMKDiagTools.h`). Модкіт додав віртуальні функції в `AActor`
-(`CanBeDamaged`, `PreNetReceiveSubobjects`) і `UPrimitiveComponent`
-(`SyncComponentToRBPhysics`, родина `WeldTo`), тож слоти таблиці віртуальних
-методів у кожного віртуала, оголошеного цими класами та їхніми нащадками,
-зсунуті. Звідси:
+Derived from the same export mismatch and applied in all the 1.2 libraries
+(`BRMKActorTools.h`, `BRMKFoliageTools.h`, `BRMKLandscapeTools.h`,
+`BRMKDiagTools.h`). The ModKit added virtual functions to `AActor`
+(`CanBeDamaged`, `PreNetReceiveSubobjects`) and `UPrimitiveComponent`
+(`SyncComponentToRBPhysics`, the `WeldTo` family), so the vtable slots of every
+virtual declared by these classes and their subclasses are shifted.
+Hence:
 
-* **Віртуали таких класів кличуться з кваліфікацією класу** — прямий виклик
-  експортованого символу, ніколи через таблицю:
+* **Virtuals of such classes are called with class qualification**: a direct
+  call to the exported symbol, never through the vtable:
   `Actor->AActor::RerunConstructionScripts()`,
   `SM->UStaticMeshComponent::SetStaticMesh()`,
-  `Landscape->ALandscape::HasLayersContent()` — або через рефлексію.
-* **Члени `AActor` / `USceneComponent` / `UActorComponent` читаються через
-  `FindFProperty`**, ніколи через `FORCEINLINE`-аксесори, що запікають
-  зміщення: `GetRootComponent`, `GetOwner`, `GetComponentTransform`,
-  `IsRegistered`, `GetAttachParent`. Приклад у `BRMKActorTools.cpp`:
+  `Landscape->ALandscape::HasLayersContent()`; or through reflection.
+* **Members of `AActor` / `USceneComponent` / `UActorComponent` are read through
+  `FindFProperty`**, never through `FORCEINLINE` accessors that bake in the
+  offset: `GetRootComponent`, `GetOwner`, `GetComponentTransform`,
+  `IsRegistered`, `GetAttachParent`. Example in `BRMKActorTools.cpp`:
   `RootComponent`, `AttachParent`, `Mobility`, `CreationMethod`,
-  `ComponentTags` — усі через властивість.
-* **`USceneComponent::SetRelativeLocationAndRotation` / `MoveComponent`
-  отримали зайвий параметр**, тож інлайнові обгортки `SetRelativeLocation`,
-  `SetRelativeRotation`, `AddRelativeLocation` не лінкуються (`LNK2019`).
-  Використовуються лише `SetRelativeTransform`, `SetWorldTransform`,
-  `AttachToComponent`.
-* **`UInstancedStaticMeshComponent::AddInstance` отримав `int32 BodyIndex`**
-  (у Python-стабі: `add_instance(instance_transform, body_index=-1)`), тому
-  жодна правка HISM фоліеджу не йде через компонент — усе через
-  `FFoliageInfo` у `Foliage.dll`.
-* **`Foliage.dll` і `Landscape.dll` за експортами збігаються зі стоковим 4.27
-  повністю** (374/374 і 1036/1036, звірено `dumpbin /exports` у
-  `make_implibs.py`) — саме тому лінкуватися до них і кликати їхні класи
-  безпечно, на відміну від `Engine`.
-* **`ULandscapeSplineControlPoint` / `ULandscapeSplineSegment` — прямі
-  нащадки `UObject`**, тож їхні `MinimalAPI`, не експортовані віртуали можна
-  кликати через таблицю: таблиця `CoreUObject` в модкіті не змінена.
-* **`BRMKDiagTools.check_class_layouts()` після кожної перезбірки.** Вона
-  порівнює `sizeof()` класу, скомпільований у DLL, із розміром класу в живому
-  редакторі; `MISMATCH` — доказ, що читати члени цього класу за зміщенням із
-  плагіна не можна.
+  `ComponentTags`, all through the property.
+* **`USceneComponent::SetRelativeLocationAndRotation` / `MoveComponent` got an
+  extra parameter**, so the inline wrappers `SetRelativeLocation`,
+  `SetRelativeRotation`, `AddRelativeLocation` do not link (`LNK2019`).
+  Only `SetRelativeTransform`, `SetWorldTransform` and `AttachToComponent` are
+  used.
+* **`UInstancedStaticMeshComponent::AddInstance` got an `int32 BodyIndex`**
+  (in the Python stub: `add_instance(instance_transform, body_index=-1)`), so no
+  edit of a foliage HISM goes through the component; everything goes through
+  `FFoliageInfo` in `Foliage.dll`.
+* **`Foliage.dll` and `Landscape.dll` match the stock 4.27 exports
+  completely** (374/374 and 1036/1036, compared with `dumpbin /exports` in
+  `make_implibs.py`), which is exactly why linking against them and calling
+  their classes is safe, unlike `Engine`.
+* **`ULandscapeSplineControlPoint` / `ULandscapeSplineSegment` are direct
+  subclasses of `UObject`**, so their `MinimalAPI`, non-exported virtuals can be
+  called through the vtable: the `CoreUObject` vtable is unchanged in the ModKit.
+* **`BRMKDiagTools.check_class_layouts()` after every rebuild.** It compares the
+  class `sizeof()` compiled into the DLL with the class size in the live editor;
+  `MISMATCH` is proof that members of that class must not be read by offset from
+  the plugin.
 
-## Збірка
+## Building
 
-Потрібне дерево сирців UE 4.27 (гілка `4.27` з приватного репо Epic) і
-**MSVC 14.29** — новіші тулчейни (14.44 + SDK 26100) дають 163 помилки, з них
-130 переповнень памʼяті на спільних PCH. Версія закріплюється в
+You need a UE 4.27 source tree (the `4.27` branch from Epic's private repo) and
+**MSVC 14.29**: newer toolchains (14.44 + SDK 26100) give 163 errors, 130 of
+them out-of-memory errors on shared PCHs. The version is pinned in
 `Engine/Saved/UnrealBuildTool/BuildConfiguration.xml`.
 
-Ще дві пастки:
+Two more traps:
 
-- UBT не збереться без таргетинг-паків .NET. Замість установки досить NuGet
-  `Microsoft.NETFramework.ReferenceAssemblies.net462` і
-  `/p:TargetFrameworkRootPath=`.
-- UBT не стартує без NETFXSDK. Він шукається в AutoSDK раніше за реєстр, тому
-  файли можна покласти туди вручну. **`UE_SDKS_ROOT` не можна ставити
-  глобально** — модкіт її підхоплює, лізе запускати власний UBT (якого в нього
-  нема) і падає з `Failed to run UBT to check SDK status!`. Передавати змінну
-  лише в процес збірки.
+- UBT will not build without the .NET targeting packs. Instead of installing
+  them, the NuGet package `Microsoft.NETFramework.ReferenceAssemblies.net462`
+  and `/p:TargetFrameworkRootPath=` are enough.
+- UBT will not start without NETFXSDK. It is looked up in AutoSDK before the
+  registry, so the files can be put there by hand. **`UE_SDKS_ROOT` must not be
+  set globally**: the ModKit picks it up, tries to launch its own UBT (which it
+  does not have) and fails with `Failed to run UBT to check SDK status!`. Pass
+  the variable only to the build process.
 
-**`MODULES` у `make_implibs.py` мусить збігатися з залежностями в
-`BRMKBridge.Build.cs`** (з 2026-09-15 там також `Foliage` і `Landscape`). Додаси модуль у `Build.cs` і забудеш тут — компіляція
-пройде ЧИСТО, а лінкування впаде з `LNK1181: cannot open input file`. До того
-ж `build.ps1` ховав вивід лінкера в `Out-Null`, тож видно було лише
-«перелінковка не дала DLL» — найменш корисне речення з можливих. Тепер вивід
-показується, і на `LNK1181` скрипт прямо каже, що робити.
+**`MODULES` in `make_implibs.py` must match the dependencies in
+`BRMKBridge.Build.cs`** (since 2026-09-15 these also include `Foliage` and `Landscape`). Add a module to `Build.cs` and forget it here, and compilation
+passes CLEANLY while linking fails with `LNK1181: cannot open input file`. On
+top of that, `build.ps1` used to hide the linker output in `Out-Null`, so all
+you could see was "the relink produced no DLL", the least useful sentence
+possible. Now the output is shown, and on `LNK1181` the script says outright
+what to do.
 
-Далі `build.ps1` робить усе: синхронізує сирці в дерево рушія, збирає,
-перелінковує під імена модкіта і встановлює. Три ключі:
+Beyond that, `build.ps1` does everything: syncs the sources into the engine
+tree, builds, relinks against the ModKit names and installs. Three flags:
 
-| ключ | що робить |
+| flag | what it does |
 |---|---|
-| `-Stage` | встановити при **відкритому** редакторі. Windows не дає перезаписати завантажену DLL, але дає її перейменувати: стара стає `*.old_<час>`, нова лягає на її місце. Поточний редактор далі працює зі старою (вона вже відображена в пам'ять), наступний запуск бере нову; старі копії прибираються при наступній збірці, коли вже вільні |
-| `-NoInstall` | зібрати й перелінкувати, нічого не встановлювати — DLL лишається в `E:\brmk_out`, у виводі — її таблиця імпорту |
-| `-MaxProc N` | тимчасово знизити `MaxProcessorCount` UBT у `BuildConfiguration.xml` (типово 8) і повернути після збірки. Потрібно, коли відкритий редактор тримає 13 ГБ і вісім `cl.exe` зі спільними PCH вичерпують пам'ять |
+| `-Stage` | install while the editor is **open**. Windows does not allow overwriting a loaded DLL but does allow renaming it: the old one becomes `*.old_<time>`, and the new one takes its place. The running editor keeps working with the old one (it is already mapped into memory), the next launch picks up the new one; old copies are cleaned up on the next build, once they are free |
+| `-NoInstall` | build and relink, install nothing: the DLL stays in `E:\brmk_out`, and the output shows its import table |
+| `-MaxProc N` | temporarily lower UBT's `MaxProcessorCount` in `BuildConfiguration.xml` (typically 8) and restore it after the build. Needed when the open editor holds 13 GB and eight `cl.exe` processes with shared PCHs run out of memory |
 
-Без `-Stage` чи `-NoInstall` при відкритому редакторі скрипт відмовляється
-стартувати — редактор тримає DLL. Редактор, отже, закривати не треба; але
-нову DLL він бере лише при старті, тож після збірки його треба
-**перезапустити**, а потім звірити `BRMKDiagTools.get_bridge_version()` (час
-збірки) і `check_class_layouts()`.
+Without `-Stage` or `-NoInstall`, with the editor open, the script refuses to
+start: the editor holds the DLL. So the editor does not have to be closed; but
+it picks up a new DLL only at startup, so after a build it has to be
+**restarted**, and then check `BRMKDiagTools.get_bridge_version()` (the
+compile time; a relink-only build keeps the previous stamp) and
+`check_class_layouts()`.
 
-- **UHT-помилки не є `error C…`.** Кожна `UPROPERTY` у структурі, видимій
-  редактору/Blueprint, у плагіні, що живе в дереві рушія, мусить мати
-  `Category = "..."` — інакше UnrealHeaderTool падає з
-  `LogCompile: Error: An explicit Category specifier is required`, збірка
-  зупиняється ще до компілятора, а стара DLL лишається на місці. `build.ps1`
-  тепер ловить і `LogCompile: Error`, і `: error`; раніше він на такому
-  рапортував «готово» зі старим файлом того ж розміру.
+- **UHT errors are not `error C…`.** Every `UPROPERTY` in a struct visible to
+  the editor/Blueprint, in a plugin that lives in the engine tree, must have
+  `Category = "..."`; otherwise UnrealHeaderTool fails with
+  `LogCompile: Error: An explicit Category specifier is required`, the build
+  stops before the compiler even runs, and the old DLL stays in place.
+  `build.ps1` now catches both `LogCompile: Error` and `: error`; before, on
+  such an error it reported "done" with the old file of the same size.
 
-## Продовжити розробку
+## Continuing development
 
-`CONTEXT.md` у корені — стан моста, правила ABI одним списком, що перевірено живо і що ні, куди далі. Загальний контекст (плагін Claude, MCP, спільний редактор) — у `CONTEXT.md` репо `brmk-claude-plugin`.
+`CONTEXT.md` in the root: the state of the bridge, the ABI rules in one list, what was verified live and what was not, where to go next. The general context (the Claude Code plugin, MCP, the shared editor) is in `CONTEXT.md` of the `brmk-claude-plugin` repo.

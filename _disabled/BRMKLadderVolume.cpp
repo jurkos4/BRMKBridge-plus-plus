@@ -15,8 +15,8 @@ ABRMKLadderVolume::ABRMKLadderVolume()
 	RootComponent = Trigger;
 	Trigger->SetBoxExtent(FVector(60.0f, 60.0f, 200.0f));
 
-	// Обʼєм має лише ловити перекриття з персонажем і більше нічого не робити:
-	// жодної фізики, жодного блокування, інакше він заважав би рухові.
+	// The volume must only catch overlaps with the character, nothing else:
+	// no physics, no blocking, otherwise it would get in the way of movement.
 	Trigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Trigger->SetCollisionObjectType(ECC_WorldDynamic);
 	Trigger->SetCollisionResponseToAllChannels(ECR_Ignore);
@@ -38,8 +38,8 @@ void ABRMKLadderVolume::BeginPlay()
 
 void ABRMKLadderVolume::EndPlay(const EEndPlayReason::Type Reason)
 {
-	// Якщо рівень вивантажується, поки хтось усередині, режим руху треба
-	// повернути - інакше персонаж лишиться літати.
+	// If the level unloads while someone is inside, the movement mode has to be
+	// restored - otherwise the character is left flying.
 	for (const TWeakObjectPtr<ACharacter>& Weak : Occupants)
 	{
 		if (ACharacter* C = Weak.Get())
@@ -69,8 +69,8 @@ void ABRMKLadderVolume::LeaveClimb(ACharacter* Character)
 	{
 		return;
 	}
-	// Знімаємо політ ЛИШЕ якщо його ввімкнули ми. Інакше можна зіпсувати
-	// якийсь інший стан, у який персонаж потрапив своїми засобами.
+	// Turn flying off ONLY if we turned it on. Otherwise we could break some
+	// other state the character got into by its own means.
 	if (Move->MovementMode == MOVE_Flying)
 	{
 		Move->SetMovementMode(MOVE_Falling);

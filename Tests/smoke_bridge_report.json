@@ -1,11 +1,11 @@
 {
  "ok": true,
- "seconds": 0.3,
+ "seconds": 0.5,
  "steps": [
   {
    "step": "diag",
    "ok": true,
-   "version": "BRMKBridge 1.2.0 built Sep 15 2026 21:23:33",
+   "version": "BRMKBridge 1.2.1 built Sep 25 2026 11:51:11",
    "libraries": [
     "BRMKActorTools|11",
     "BRMKBlueprintTools|21",
@@ -79,7 +79,7 @@
    "ok": true,
    "level": "L_BridgeSmoke",
    "floor": "SmokeFloor",
-   "seconds": 0.12
+   "seconds": 0.18
   },
   {
    "step": "actor",
@@ -112,18 +112,18 @@
    "trace_hit_component": "Spline_SM001",
    "cleared": 2,
    "left_after_clear": [],
-   "seconds": 0.0
+   "seconds": 0.03
   },
   {
    "step": "foliage",
    "ok": true,
    "type": "/Game/BRMK_Scratch/FT_SmokeCube",
    "saved": true,
-   "count_before": 10,
+   "count_before": 20,
    "added": 5,
-   "after_add": 15,
+   "after_add": 25,
    "painted": 20,
-   "after_paint": 35,
+   "after_paint": 45,
    "hism_box_count": 20,
    "transforms_in_box": 20,
    "z_range": [
@@ -132,18 +132,18 @@
    ],
    "along_sampled": 8,
    "along_placed": 8,
-   "after_along": 43,
+   "after_along": 53,
    "removed": 20,
-   "after_remove": 23,
+   "after_remove": 33,
    "types": [
-    "/Game/BRMK_Scratch/FT_SmokeCube.FT_SmokeCube|/Engine/BasicShapes/Cone.Cone|43|1"
+    "/Game/BRMK_Scratch/FT_SmokeCube.FT_SmokeCube|/Engine/BasicShapes/Cone.Cone|53|1"
    ],
-   "seconds": 0.06
+   "seconds": 0.07
   },
   {
    "step": "landscape",
    "ok": true,
-   "skipped": "у scratch-рівні немає ландшафту; перевіряти на карті з Landscape",
+   "skipped": "the scratch level has no landscape; test on a map with a Landscape",
    "seconds": 0.0
   },
   {
@@ -154,8 +154,8 @@
     "Spline|SplineComponent|Instance|DefaultSceneRoot"
    ],
    "spline_points": 3,
-   "foliage_after_reload": 23,
-   "seconds": 0.16
+   "foliage_after_reload": 33,
+   "seconds": 0.18
   }
  ]
 }

@@ -60,7 +60,7 @@ public:
 	//
 	// Nothing below writes anything; it exists because the render data is not
 	// reachable from Python at all. The cost of that was measured on the grass:
-	// answering "what is baked into these vertex colours" meant re-deriving it
+	// answering "what is baked into these vertex colors" meant re-deriving it
 	// from a 4 MB intermediate JSON and correlating it against a raster,
 	// because the mesh sitting in the level could not simply be asked. The
 	// answer - that FlatOut had already baked the shadow into every card - was
@@ -75,7 +75,7 @@ public:
 	static int32 GetNumVertices(UStaticMesh* Mesh, int32 LOD = 0);
 
 	/**
-	 * Per-vertex colours of a LOD. Empty when the mesh carries none, which is
+	 * Per-vertex colors of a LOD. Empty when the mesh carries none, which is
 	 * itself the answer to "is anything baked in here".
 	 *
 	 * Stride samples every Nth vertex: a map-spanning baked mesh holds hundreds
@@ -92,19 +92,19 @@ public:
 		int32 Stride = 1);
 
 	/**
-	 * ЩО САМЕ ТУТ ПОВЕРТАЄТЬСЯ — а це не те, що клали.
+	 * WHAT EXACTLY COMES BACK HERE - and it is not what was put in.
 	 *
-	 * Вершинний колір лежить у буфері як FColor, тобто ВІСІМ БІТ У sRGB.
-	 * Значення, яке імпортер записав лінійним, читається назад закодованим:
-	 * заміряно на траві FlatOut — у джерелі (grass.json) p99 = 0.5882, звідси
-	 * приходить 0.791, і це рівно sRGB(0.5882) = 1.055*0.5882^(1/2.4) - 0.055.
-	 * Розбіжність виглядає як помилка, а є кодуванням; перевести назад у
-	 * лінійне — робота того, хто порівнює з вихідними даними.
+	 * The vertex color sits in the buffer as FColor, i.e. EIGHT BITS IN sRGB.
+	 * A value the importer wrote as linear is read back encoded: measured on
+	 * FlatOut grass - the source (grass.json) has p99 = 0.5882, this returns
+	 * 0.791, and that is exactly sRGB(0.5882) = 1.055*0.5882^(1/2.4) - 0.055.
+	 * The mismatch looks like a bug but is the encoding; converting back to
+	 * linear is the job of whoever compares against the source data.
 	 *
-	 * Luminance statistics of the vertex colours as
+	 * Luminance statistics of the vertex colors as
 	 * [count, mean, p01, p50, p99, min, max] - the whole question answered in
 	 * one call, with no array crossing the bridge. Empty when there are no
-	 * colours.
+	 * colors.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Mesh")
 	static TArray<float> GetVertexColorStats(UStaticMesh* Mesh, int32 LOD = 0);

@@ -68,8 +68,8 @@ static FORCEINLINE float Luma(const FColor& C)
 	return 0.2126f * C.R + 0.7152f * C.G + 0.0722f * C.B;
 }
 
-// Назва навмисно з префіксом: у рушії вже є простір імен `Stats`,
-// і голе `Stats` дає C2365 redefinition.
+// The name is prefixed on purpose: the engine already has a `Stats` namespace,
+// and a bare `Stats` gives C2365 redefinition.
 static void BRMKStats(TArray<float>& Values, float& OutMean, float& OutP10,
 	float& OutP50, float& OutP90)
 {

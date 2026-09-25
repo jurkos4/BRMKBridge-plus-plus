@@ -1,22 +1,22 @@
-// BRMK Bridge - власна система лазіння.
+// BRMK Bridge - a climbing system of our own.
 //
-// Чому не bIsClimbable. Прапорець AStaticMeshProp::bIsClimbable дає механіку
-// "підтягнутися на предмет": усі шість стокових climbable-пропів це масивні
-// обʼєкти (контейнер, барʼєр, вагон), на які залазять ЗВЕРХУ. Перевірено на
-// карті: ані наша драбина, ані сам стоковий контейнер, поставлений поруч,
-// персонажа не пускають. Отже це не той механізм.
+// Why not bIsClimbable. The AStaticMeshProp::bIsClimbable flag provides the
+// "pull yourself up onto an object" mechanic: all six stock climbable props
+// are bulky objects (container, barrier, railcar) climbed onto FROM ABOVE.
+// Tested on the map: neither our ladder nor the stock container itself, placed
+// next to it, lets the character climb. So this is not the right mechanism.
 //
-// Чому це працюватиме. ABaseCharacter походить від ACharacter, а
-// UBaseCharacterMovementComponent - від UCharacterMovementComponent. Тобто
-// персонаж Brick Rigs це звичайний UE-Character, і режим руху йому можна
-// перемкнути чистим рушійним API, не торкаючись ігрових класів. Це важливо:
-// заголовки гри в нас від модкіта 1.8.4, а сам модкіт 1.10.7, тож лінкуватися
-// до ігрового модуля було б ризиковано.
+// Why this will work. ABaseCharacter derives from ACharacter, and
+// UBaseCharacterMovementComponent from UCharacterMovementComponent. So the
+// Brick Rigs character is an ordinary UE Character, and its movement mode can
+// be switched with the plain engine API, without touching the game classes.
+// This matters: our game headers come from ModKit 1.8.4, while the ModKit
+// itself is 1.10.7, so linking against the game module would be risky.
 //
-// Як воно поводиться. Поки персонаж усередині обʼєму, режим руху -
-// MOVE_Flying: рух іде туди, куди дивиться гравець, тому "дивись угору й іди
-// вперед" піднімає по драбині. На виході з обʼєму режим повертається, і
-// персонаж або стає на дах, або падає - залежно від того, де вийшов.
+// How it behaves. While the character is inside the volume, its movement mode
+// is MOVE_Flying: it moves where the player looks, so "look up and walk
+// forward" climbs the ladder. On leaving the volume the mode is restored,
+// and the character steps onto the roof or falls, depending on where it left.
 
 #pragma once
 
@@ -34,25 +34,25 @@ class BRMKBRIDGE_API ABRMKLadderVolume : public AActor
 public:
 	ABRMKLadderVolume();
 
-	/** Обʼєм, усередині якого діє лазіння. */
+	/** The volume inside which climbing works. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "BRMK|Ladder")
 	UBoxComponent* Trigger;
 
 	/**
-	 * Наскільки вище за верх обʼєму персонажа ще вважати "на драбині".
-	 * Потрібно, щоб на виході нагорі він не зривався назад.
+	 * How high above the volume a character still counts as "on the ladder".
+	 * Needed so that it does not fall back down when exiting at the top.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BRMK|Ladder")
 	float TopTolerance;
 
-	/** Розмір обʼєму, щоб ставити драбини скриптом. */
+	/** Volume size, so that ladders can be placed from a script. */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Ladder")
 	void SetBoxExtent(FVector NewExtent);
 
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Ladder")
 	FVector GetBoxExtent() const;
 
-	/** Скільки персонажів зараз усередині - для перевірки, що обʼєм ловить. */
+	/** How many characters are inside now - to check the volume catches them. */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Ladder")
 	int32 GetOccupantCount() const;
 
@@ -70,7 +70,7 @@ protected:
 		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
 
 private:
-	/** Хто зараз лізе. Слабкі вказівники, щоб не тримати персонажів живими. */
+	/** Who is climbing now. Weak pointers, so characters are not kept alive. */
 	UPROPERTY()
 	TArray<TWeakObjectPtr<class ACharacter>> Occupants;
 

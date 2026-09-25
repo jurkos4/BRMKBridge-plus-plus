@@ -9,7 +9,7 @@
 // missing piece is only "put one on this actor". BRMKBlueprintTools.AddComponent
 // covers Blueprint assets; this library covers level actors.
 //
-// ABI rules that shaped every line (see README, "Межа плагіна"):
+// ABI rules that shaped every line (see README, "Plugin boundary"):
 //  * the modkit added virtual functions to AActor (CanBeDamaged,
 //    PreNetReceiveSubobjects) and to UPrimitiveComponent (SyncComponentToRBPhysics,
 //    WeldTo family), so vtable slots of every virtual those classes and their

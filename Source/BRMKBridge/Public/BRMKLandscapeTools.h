@@ -125,7 +125,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Landscape")
 	static bool HasLayerInfo(ALandscapeProxy* Proxy, FName LayerName);
 
-	/** World Z of the landscape collision surface under WorldLocation.XY; false outside the landscape. Python: ok, z = ... */
+	/** World Z of the landscape collision surface under WorldLocation.XY; false outside the landscape. Python returns the height, or None outside: z = L.get_height_at_location(proxy, v) */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Landscape")
 	static bool GetHeightAtLocation(ALandscapeProxy* Proxy, FVector WorldLocation, float& OutWorldZ);
 
