@@ -3,10 +3,12 @@
 An editor plugin for the **Brick Rigs ModKit** (Unreal Engine 4.27) that
 exposes to Python what 4.27 does not have: Blueprint graphs, the material graph,
 synchronous capture and measurement, vertex data and convex collision, particles
-and sound cues, and since version **1.2** components on level actors, splines,
-foliage, landscape splines and class layout diagnostics.
+and sound cues, since version **1.2** components on level actors, splines,
+foliage, landscape splines and class layout diagnostics, and since **1.2.3-1.2.5**
+particle streams and LODs, UMG widget trees, Play In Editor with window capture
+and reading/writing any reflected property.
 
-Plugin version: `1.2.1` (`BRMKBridge.uplugin`); `BRMKDiagTools.get_bridge_version()`
+Plugin version: `1.2.5` (`BRMKBridge.uplugin`); `BRMKDiagTools.get_bridge_version()`
 returns it together with the date and time the code was compiled, so an old DLL
 can be told apart from a fresh one without checking file dates in the folder (a
 relink-only build keeps the old stamp).
@@ -14,7 +16,7 @@ relink-only build keeps the old stamp).
 Built for **Brick Rigs Mod Kit 1.11.6** (UE 4.27.2, build id `1.0`); the DLL
 in `Binaries/Win64` is ready to use, nothing to compile. It is the C++ half of
 [BRMK tools for AI agents](https://kilivanchik.cc/Kilivanchik/brmk-claude-plugin): an MCP server that lets an AI agent drive the
-open editor, where 10 of the 32 tools rely on this plugin. It is an editor-only
+open editor, where 12 of the 34 tools rely on this plugin. It is an editor-only
 authoring tool and never ends up inside a cooked mod. Unofficial, not
 affiliated with Fluppisoft.
 
@@ -500,7 +502,7 @@ D = unreal.BRMKDiagTools
 D.check_class_layouts()          # ["Class|compiled|runtime|OK" or "...|MISMATCH", ..., "MISMATCHES|n"]
 D.count_layout_mismatches()      # 15 on ModKit 1.10.7 and 1.11.6, all expected (FBodyInstance grew); see below
 D.get_property_offset(unreal.Actor.static_class(), "RootComponent")   # offset in bytes, or -1
-D.get_bridge_version()           # "BRMKBridge 1.2.1 built <compile date> <time>"
+D.get_bridge_version()           # "BRMKBridge 1.2.5 built <compile date> <time>"
 D.list_bridge_libraries()        # every BRMK* class in the editor with its function count
 ```
 
@@ -528,6 +530,99 @@ are expected: the plugin never reads their members by offset. What must be
 `OK` are `FHitResult`, `FWorldContext`, `FTransform`, `UObject`, `AActor`,
 `UActorComponent` and `USceneComponent`; `ue_diag` reports `ok: false` only if
 one of those differs.
+
+## New in 1.2.3 - 1.2.5: particles, widget trees, Play In Editor, any property
+
+All of it was built for, and verified on, the FlatOut 2 port (nitro HUD,
+exhaust flames, ambient effects) in the live editor on 2026-10-07/08.
+
+### `BRMKParticleTools` (1.2.3) — streams, rings, distance LODs
+
+```python
+s = unreal.BRMKBurstEmitterSpec()
+s.cone_half_angle = 7.0        # DEGREES since 1.2.3 (was raw Cascade units: every cone was a sphere)
+s.spawn_rate = 160.0           # > 0: an endless stream instead of one burst (count is ignored)
+s.accel_min, s.accel_max       # random constant acceleration in local space (wind drift)
+s.location_min, s.location_max # spawn anywhere inside a local box
+s.ring_radius_min/max, ring_thickness, ring_upper_half   # ring spawn in local XZ
+s.velocity_world_space = True  # cone around WORLD +Z
+s.max_draw_count = 64
+P = unreal.BRMKParticleTools
+P.set_distance_lods(ps, [0, 3000, 8000], [1.0, 0.5, 0.0])   # like Cascade's "Add LOD"; rerun does not stack
+P.describe_lods(ps)            # "LODs:3 method:..." then "Emitter:rate0,rate1,..."
+```
+
+### `BRMKWidgetTools` (1.2.4) — UMG widget blueprints
+
+Python 4.27 cannot see `UWidgetBlueprint::WidgetTree`, so a widget blueprint
+made from a script is empty and stays empty.
+
+```python
+W = unreal.BRMKWidgetTools
+W.ensure_canvas_root(wbp)                     # root CanvasPanel; "" if another root exists
+W.add_image(wbp, "Bar", material_or_texture,
+            anchor_min, anchor_max, alignment, position, size, z, is_variable)   # replaces, compiles
+W.remove_widget(wbp, "Bar")
+W.describe_widget_tree(wbp)                   # "Name|Class|Parent|anchors|alignment|position|size|z|brush"
+```
+
+In a graph, `GetWidgetFromName` is not BlueprintCallable in 4.27: cast the
+created widget to its class and read the variable (`is_variable=True`).
+`UMG` and `UMGEditor` are new link dependencies (in `Build.cs` and in
+`MODULES` of `make_implibs.py`).
+
+### `BRMKViewportTools` (1.2.5) — Play In Editor from a script
+
+```python
+V = unreal.BRMKViewportTools
+V.request_play_in_editor()                     # PIE in a NEW window; starts on the next editor tick
+unreal.EditorLevelLibrary.get_game_world()     # ... so check for it in a LATER call
+V.capture_window_to_file("Preview", r"C:\pie.png")   # "650x514", or None on failure
+unreal.EditorLevelLibrary.editor_end_play()
+```
+
+Python can start only Simulate, which has no player controller: a HUD widget,
+input, the player's camera and Brick Rigs' own menus could not be tested from
+a script at all. `request_play_in_editor` is the toolbar Play. Without a
+destination viewport the engine opens a new window, which avoids one more
+module (LevelEditor) and its import library.
+
+`capture_to_file` reads the scene viewport, where UMG never appears: Slate
+draws widgets on top of it in the window. `capture_window_to_file` takes the
+whole Slate window (`FSlateApplication::TakeScreenshot`) found by title, so
+the HUD is in the picture. The PIE window is titled "Brick Rigs Preview
+[NetMode: Standalone] ...". Both functions use only Slate and exported
+`UEditorEngine` functions: `PlayWorld` and `PlaySessionRequest` are
+`UEditorEngine` members, and member offsets of engine classes are exactly what
+this plugin must not trust in the Mod Kit (see the ABI rules). Whether a
+session already runs is checked from Python.
+
+Verified: PIE starts with `BrickPlayerController` and `BP_BrickCharacter_C`;
+the capture shows the chat, the input help and a mod's HUD; the vehicle browser
+(`open_vehicle_browser(None)`) and the pause menu (`WindowManagerWidget.
+set_menu_open`) can be opened and photographed from a script.
+
+A Python detail that bites here: a `bool` UFUNCTION with an out parameter comes
+back as the out value alone, or `None` when the function returned false - not
+as a `(bool, value)` tuple.
+
+### `BRMKDiagTools` (1.2.5) — any property as text
+
+```python
+D = unreal.BRMKDiagTools
+uis = unreal.find_object(None, "/Script/Engine.Default__UserInterfaceSettings")
+D.get_property_text(uis, "ApplicationScale")          # "1.000000", or None
+D.set_property_text(uis, "ApplicationScale", "1.5")   # True; in memory only
+```
+
+Classes that are not BlueprintType reach Python as a bare `Object` with no
+properties, and `config`/`EditAnywhere`-only properties are not scriptable at
+all. `UserInterfaceSettings.ApplicationScale` is both: it is the value behind
+Brick Rigs' UI scale slider (the game saves it to `Engine.ini`), and the engine
+multiplies the DPI scale of everything in the game viewport by it. The two
+functions go through `FindFProperty` and `ExportTextItem`/`ImportText`,
+wrapped in `PreEditChange`/`PostEditChangeProperty` like a Details panel edit.
+They never read a member by offset.
 
 ## Python traps caught during the live verification of 1.2
 

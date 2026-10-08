@@ -8,6 +8,9 @@
 #include "Modules/ModuleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "PlayInEditorDataTypes.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Widgets/SWindow.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogBRMKViewport, Log, All);
 
@@ -263,4 +266,67 @@ int32 UBRMKViewportTools::MeasureAgainst(const FString& PreviousFramePath,
 	BRMKStats(Rest, Mean, P10, P50, P90);
 	OutRestStats = { Mean, P10, P50, P90 };
 	return Mask.Num();
+}
+
+bool UBRMKViewportTools::RequestPlayInEditor()
+{
+	// Whether a session already runs is checked by the caller
+	// (EditorLevelLibrary.get_game_world): PlayWorld and PlaySessionRequest are
+	// UEditorEngine members, and member offsets are exactly what the Mod Kit's
+	// changed engine classes make unsafe to read from this module.
+	if (GEditor == nullptr)
+	{
+		return false;
+	}
+	// No DestinationSlateViewport: the engine opens a new window for the
+	// session. Reaching a level viewport would need the LevelEditor module,
+	// one more import library for a gain no test needs.
+	FRequestPlaySessionParams Params;
+	Params.WorldType = EPlaySessionWorldType::PlayInEditor;
+	GEditor->RequestPlaySession(Params);
+	return true;
+}
+
+bool UBRMKViewportTools::CaptureWindowToFile(const FString& TitleSubstring,
+	const FString& AbsolutePngPath, FString& OutSize)
+{
+	OutSize.Reset();
+	if (!FSlateApplication::IsInitialized())
+	{
+		return false;
+	}
+	FSlateApplication& Slate = FSlateApplication::Get();
+	TSharedPtr<SWindow> Found;
+	for (const TSharedRef<SWindow>& Window : Slate.GetTopLevelWindows())
+	{
+		if (Window->GetTitle().ToString().Contains(TitleSubstring))
+		{
+			Found = Window;
+			break;
+		}
+	}
+	if (!Found.IsValid())
+	{
+		UE_LOG(LogBRMKViewport, Warning, TEXT("no window titled *%s*"), *TitleSubstring);
+		return false;
+	}
+	TArray<FColor> Pixels;
+	FIntVector Size(0, 0, 0);
+	if (!Slate.TakeScreenshot(Found.ToSharedRef(), Pixels, Size) || Size.X <= 0 || Size.Y <= 0
+		|| Pixels.Num() < Size.X * Size.Y)
+	{
+		return false;
+	}
+	for (FColor& C : Pixels)
+	{
+		C.A = 255;
+	}
+	TArray<uint8> Png;
+	FImageUtils::CompressImageArray(Size.X, Size.Y, Pixels, Png);
+	if (Png.Num() == 0 || !FFileHelper::SaveArrayToFile(Png, *AbsolutePngPath))
+	{
+		return false;
+	}
+	OutSize = FString::Printf(TEXT("%dx%d"), Size.X, Size.Y);
+	return true;
 }

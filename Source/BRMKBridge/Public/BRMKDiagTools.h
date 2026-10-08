@@ -45,6 +45,27 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Diag")
 	static int32 GetPropertyOffset(UClass* Class, FName PropertyName);
 
+	/**
+	 * Any reflected property of any object as text (FProperty::ExportTextItem),
+	 * including properties Python cannot see: classes that are not BlueprintType
+	 * come to Python as a bare Object without their properties, and properties
+	 * that are only EditAnywhere/config are not scriptable at all. Example:
+	 * UserInterfaceSettings.ApplicationScale, the value behind Brick Rigs' UI
+	 * scale slider. Returns false when the property does not exist.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Diag")
+	static bool GetPropertyText(UObject* Object, FName PropertyName, FString& OutText);
+
+	/**
+	 * The writing half: FProperty::ImportText through reflection, wrapped in
+	 * PreEditChange/PostEditChangeProperty like a Details panel edit. Never by
+	 * member offset, which the Mod Kit's changed engine classes make unsafe.
+	 * In memory only: nothing is saved to config or to a package. Returns false
+	 * when the property does not exist or the text does not parse.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Diag")
+	static bool SetPropertyText(UObject* Object, FName PropertyName, const FString& Text);
+
 	/** Plugin version and build stamp, so a stale DLL can be told from a fresh one. */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Diag")
 	static FString GetBridgeVersion();

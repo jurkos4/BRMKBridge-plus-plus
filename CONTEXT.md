@@ -7,20 +7,33 @@ repository. This file covers only C++ and building.
 
 ## State
 
-- Version 1.2.1 (`BRMKBridge.uplugin`, `GetBridgeVersion()`). The DLL
+- Version 1.2.5 (`BRMKBridge.uplugin`, `GetBridgeVersion()`). The DLL
   `Binaries/Win64/BrickRigsModKitSteam-BRMKBridge.dll` imports only
   `BrickRigsModKitSteam-*` modules (Core, CoreUObject, Engine, UnrealEd,
-  BlueprintGraph, Foliage, Landscape).
+  BlueprintGraph, Slate, SlateCore, Foliage, Landscape, UMG, UMGEditor).
 - Targets **Brick Rigs Mod Kit 1.11.6** (UE 4.27.2, build id `1.0`). On
   2026-09-24 the Mod Kit went from 1.10.7 to 1.11.6; the import libraries were
   regenerated from the new DLLs, the bridge relinked, and the smoke test
   passed; class layouts: 0 changes in 34 probed classes (the same 15 known
   differences from stock UE 4.27).
-- Libraries and function counts: BlueprintTools 21, MaterialTools 10,
-  ViewportTools 4, MeshTools 8, ParticleTools 3, SoundTools 3, **ActorTools
-  11, FoliageTools 14, LandscapeTools 16, DiagTools 5** (new in 1.2).
+- Libraries and function counts (live `list_bridge_libraries()`, 2026-10-08):
+  BlueprintTools 21, MaterialTools 10, ViewportTools 6, MeshTools 8,
+  ParticleTools 5, SoundTools 3, ActorTools 11, FoliageTools 14,
+  LandscapeTools 16, DiagTools 7, WidgetTools 4.
 - 1.2.1 (2026-09-25): comments, log messages, docs and tests translated to
   English; no functional change.
+- 1.2.3 (2026-10-07): particle streams (`SpawnRate`), acceleration, box and
+  ring spawn, world-space cone, draw cap, distance LODs; `ConeHalfAngle` is in
+  degrees (it went raw into Cascade units before, so every cone was a sphere).
+- 1.2.4 (2026-10-07): `BRMKWidgetTools` (UMG widget trees); new link
+  dependencies UMG and UMGEditor, also in `MODULES` of `make_implibs.py`.
+- 1.2.5 (2026-10-08): `RequestPlayInEditor` and `CaptureWindowToFile`
+  (ViewportTools), `GetPropertyText`/`SetPropertyText` (DiagTools). Verified
+  live: PIE with a player controller started from a script, window captures
+  with UMG, the vehicle browser and pause menu opened from a script, and
+  `UserInterfaceSettings.ApplicationScale` (Brick Rigs' UI scale) set to
+  0.7/1.0/1.5 with every viewport widget following it. Read no
+  `UEditorEngine` member from the plugin: its layout is not probed.
 - Live tests: `Tests/smoke_bridge.py` (diagnostics, actor, components,
   spline, spline meshes, foliage, save and reload) and `Tests/smoke_landscape.py`
   + `Tests/smoke_landscape_phase2.py` (landscape splines on a copy of Raceway).

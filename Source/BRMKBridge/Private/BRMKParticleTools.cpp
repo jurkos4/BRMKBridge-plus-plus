@@ -10,10 +10,13 @@
 #include "Distributions/DistributionFloatConstantCurve.h"
 #include "Distributions/DistributionVectorConstantCurve.h"
 #include "Materials/MaterialInterface.h"
+#include "Particles/Acceleration/ParticleModuleAcceleration.h"
 #include "Particles/Acceleration/ParticleModuleAccelerationConstant.h"
 #include "Particles/Acceleration/ParticleModuleAccelerationDrag.h"
 #include "Particles/Color/ParticleModuleColorOverLife.h"
 #include "Particles/Lifetime/ParticleModuleLifetime.h"
+#include "Particles/Location/ParticleModuleLocation.h"
+#include "Particles/Location/ParticleModuleLocationPrimitiveCylinder.h"
 #include "Particles/ParticleEmitter.h"
 #include "Particles/ParticleLODLevel.h"
 #include "Particles/ParticleModuleRequired.h"
@@ -126,19 +129,68 @@ UParticleSystem* UBRMKParticleTools::BuildBurstSystem(const FString& PackagePath
 		Req->ScreenAlignment = Spec.bVelocityAligned ? PSA_Velocity : PSA_Square;
 		Req->bUseLocalSpace = false;
 		Req->bDurationRecalcEachLoop = false;
+		if (Spec.MaxDrawCount > 0)
+		{
+			Req->bUseMaxDrawCount = true;
+			Req->MaxDrawCount = Spec.MaxDrawCount;
+		}
 
 		UParticleModuleSpawn* Spawn = LOD->SpawnModule;
-		Spawn->Rate.Distribution = FloatConst(Spawn, 0.f);
 		Spawn->RateScale.Distribution = FloatConst(Spawn, 1.f);
-		FParticleBurst Burst;
-		Burst.Count = Spec.Count;
-		Burst.CountLow = -1;
-		Burst.Time = 0.f;
-		Spawn->BurstList.Add(Burst);
+		if (Spec.SpawnRate > 0.f)
+		{
+			// Continuous ambient stream: endless loop, no burst.
+			Spawn->Rate.Distribution = FloatConst(Spawn, Spec.SpawnRate);
+			Req->EmitterDuration = 1.f;
+			Req->EmitterLoops = 0;
+			Req->bKillOnCompleted = false;
+			PS->bAutoDeactivate = false;
+		}
+		else
+		{
+			Spawn->Rate.Distribution = FloatConst(Spawn, 0.f);
+			FParticleBurst Burst;
+			Burst.Count = Spec.Count;
+			Burst.CountLow = -1;
+			Burst.Time = 0.f;
+			Spawn->BurstList.Add(Burst);
+		}
 
 		UParticleModuleLifetime* Life = NewModule<UParticleModuleLifetime>(PS);
 		Life->Lifetime.Distribution = FloatUniform(Life, Spec.LifeMin, Spec.LifeMax);
 		LOD->Modules.Add(Life);
+
+		if (!Spec.LocationMin.IsZero() || !Spec.LocationMax.IsZero())
+		{
+			// Uniform point of a local box; SpawnEx runs it through
+			// EmitterToSimulation = the component's rotation and translation
+			// (ToMatrixNoScale - the component scale does NOT stretch the box).
+			UParticleModuleLocation* Loc = NewModule<UParticleModuleLocation>(PS);
+			Loc->StartLocation.Distribution = VecUniform(Loc, Spec.LocationMin, Spec.LocationMax);
+			LOD->Modules.Add(Loc);
+		}
+
+		if (Spec.RingRadiusMax > 0.f)
+		{
+			// Circle in local XZ: height axis Y. SurfaceOnly puts the point on the
+			// circle of the sampled radius, but only while |h| != StartHeight/2 -
+			// with StartHeight 0 every point counts as a cap and the disc fills
+			// up, hence the 1 uu floor.
+			UParticleModuleLocationPrimitiveCylinder* Ring = NewModule<UParticleModuleLocationPrimitiveCylinder>(PS);
+			Ring->StartRadius.Distribution = FloatUniform(Ring,
+				FMath::Max(0.f, Spec.RingRadiusMin), Spec.RingRadiusMax);
+			Ring->StartHeight.Distribution = FloatConst(Ring, FMath::Max(1.f, Spec.RingThickness));
+			Ring->StartLocation.Distribution = VecConst(Ring, FVector::ZeroVector);
+			Ring->HeightAxis = PMLPC_HEIGHTAXIS_Y;
+			Ring->SurfaceOnly = true;
+			Ring->Velocity = false;
+			Ring->RadialVelocity = false;
+			Ring->Positive_X = Ring->Negative_X = true;
+			Ring->Positive_Y = Ring->Negative_Y = true;
+			Ring->Positive_Z = true;
+			Ring->Negative_Z = !Spec.bRingUpperHalf;
+			LOD->Modules.Add(Ring);
+		}
 
 		UParticleModuleSize* Size = NewModule<UParticleModuleSize>(PS);
 		Size->StartSize.Distribution = VecUniform(Size,
@@ -148,9 +200,12 @@ UParticleSystem* UBRMKParticleTools::BuildBurstSystem(const FString& PackagePath
 		if (Spec.ConeHalfAngle < 180.f)
 		{
 			UParticleModuleVelocityCone* Cone = NewModule<UParticleModuleVelocityCone>(PS);
-			Cone->Angle.Distribution = FloatUniform(Cone, 0.f, Spec.ConeHalfAngle);
+			// VelocityCone::Angle is in legacy rotator units: SpawnEx does
+			// Angle * (PI/180) * 10430 -> FRotator degrees, so 1.0 = 182.04 deg.
+			Cone->Angle.Distribution = FloatUniform(Cone, 0.f, Spec.ConeHalfAngle / 182.0444f);
 			Cone->Velocity.Distribution = FloatUniform(Cone, Spec.SpeedMin, Spec.SpeedMax);
 			Cone->Direction = FVector(0.f, 0.f, 1.f);
+			Cone->bInWorldSpace = Spec.bVelocityWorldSpace;
 			LOD->Modules.Add(Cone);
 		}
 		else
@@ -168,6 +223,14 @@ UParticleSystem* UBRMKParticleTools::BuildBurstSystem(const FString& PackagePath
 			UParticleModuleAccelerationConstant* Acc = NewModule<UParticleModuleAccelerationConstant>(PS);
 			Acc->Acceleration = FVector(0.f, 0.f, -Spec.Gravity);
 			LOD->Modules.Add(Acc);
+		}
+
+		if (!Spec.AccelMin.IsZero() || !Spec.AccelMax.IsZero())
+		{
+			UParticleModuleAcceleration* AccR = NewModule<UParticleModuleAcceleration>(PS);
+			AccR->Acceleration.Distribution = VecUniform(AccR, Spec.AccelMin, Spec.AccelMax);
+			AccR->bAlwaysInWorldSpace = false;
+			LOD->Modules.Add(AccR);
 		}
 
 		if (Spec.Drag > 0.f)
@@ -267,6 +330,137 @@ TArray<FString> UBRMKParticleTools::DescribeEmitters(UParticleSystem* System)
 			}
 		}
 		Out.Add(FString::Printf(TEXT("%s:%d"), *E->EmitterName.ToString(), Count));
+	}
+	return Out;
+}
+
+namespace
+{
+	float MaxSpawnRate(const UParticleModuleSpawn* Spawn)
+	{
+		float Min = 0.f;
+		float Max = 0.f;
+		if (Spawn && Spawn->Rate.Distribution)
+		{
+			Spawn->Rate.Distribution->GetOutRange(Min, Max);
+		}
+		return Max;
+	}
+}
+
+int32 UBRMKParticleTools::SetDistanceLODs(UParticleSystem* System, const TArray<float>& Distances,
+	const TArray<float>& SpawnScales)
+{
+	const int32 NumLODs = Distances.Num();
+	if (System == nullptr || NumLODs < 1 || NumLODs > 8 || SpawnScales.Num() != NumLODs)
+	{
+		return -1;
+	}
+	System->Modify();
+
+	for (UParticleEmitter* Emitter : System->Emitters)
+	{
+		if (Emitter == nullptr || Emitter->LODLevels.Num() == 0 || Emitter->LODLevels[0] == nullptr)
+		{
+			continue;
+		}
+		Emitter->Modify();
+		// A LOD that ends up disabled must not report the emitter as completed,
+		// or Complete() deactivates the component for good (HasCompleted).
+		Emitter->bDisabledLODsKeepEmitterAlive = true;
+		// Rebuild from LOD 0 alone, so a second call replaces instead of stacking.
+		if (Emitter->LODLevels.Num() > 1)
+		{
+			Emitter->LODLevels.SetNum(1);
+		}
+		UParticleLODLevel* LOD0 = Emitter->LODLevels[0];
+		UParticleModuleSpawn* Spawn0 = LOD0->SpawnModule;
+		if (Spawn0 == nullptr)
+		{
+			continue;
+		}
+		const float Rate0 = MaxSpawnRate(Spawn0);
+
+		for (int32 L = 1; L < NumLODs; ++L)
+		{
+			if (Emitter->CreateLODLevel(L, true) != L || !Emitter->LODLevels.IsValidIndex(L) || Emitter->LODLevels[L] == nullptr)
+			{
+				UE_LOG(LogBRMKParticles, Warning, TEXT("SetDistanceLODs: CreateLODLevel(%d) failed on %s"),
+					L, *Emitter->EmitterName.ToString());
+				return -1;
+			}
+			UParticleLODLevel* LODL = Emitter->LODLevels[L];
+			// At 100% CreateLODLevel shares every module with the level above
+			// (WillGeneratedModuleBeIdentical). This level gets a spawn module of
+			// its own; SetupLODValidity below fixes the validity bits.
+			UParticleModuleSpawn* Own = DuplicateObject<UParticleModuleSpawn>(Spawn0, Spawn0->GetOuter());
+			const float Scale = FMath::Max(0.f, SpawnScales[L]);
+			Own->Rate.Distribution = FloatConst(Own, Rate0 * Scale);
+			Own->RateScale.Distribution = FloatConst(Own, 1.f);
+			for (FParticleBurst& Burst : Own->BurstList)
+			{
+				Burst.Count = FMath::RoundToInt(Burst.Count * Scale);
+				if (Burst.CountLow > 0)
+				{
+					Burst.CountLow = FMath::RoundToInt(Burst.CountLow * Scale);
+				}
+			}
+			LODL->SpawnModule = Own;
+		}
+	}
+
+	System->LODDistances.SetNum(NumLODs);
+	for (int32 L = 0; L < NumLODs; ++L)
+	{
+		System->LODDistances[L] = (L == 0) ? 0.f : FMath::Max(0.f, Distances[L]);
+	}
+	while (System->LODSettings.Num() < NumLODs)
+	{
+		System->LODSettings.Add(FParticleSystemLOD::CreateParticleSystemLOD());
+	}
+	if (System->LODSettings.Num() > NumLODs)
+	{
+		System->LODSettings.SetNum(NumLODs);
+	}
+	System->LODMethod = PARTICLESYSTEMLODMETHOD_Automatic;
+	System->SetupLODValidity();
+	System->UpdateAllModuleLists();
+	System->PostEditChange();
+	System->MarkPackageDirty();
+
+	UE_LOG(LogBRMKParticles, Log, TEXT("SetDistanceLODs: %s with %d LOD levels"), *System->GetPathName(), NumLODs);
+	return NumLODs;
+}
+
+TArray<FString> UBRMKParticleTools::DescribeLODs(UParticleSystem* System)
+{
+	TArray<FString> Out;
+	if (System == nullptr)
+	{
+		return Out;
+	}
+	FString Dist;
+	for (int32 L = 0; L < System->LODDistances.Num(); ++L)
+	{
+		Dist += FString::Printf(TEXT("%s%.0f"), L ? TEXT(",") : TEXT(""), System->LODDistances[L]);
+	}
+	Out.Add(FString::Printf(TEXT("LODs:%d method:%d dist:%s"), System->LODDistances.Num(),
+		(int32)System->LODMethod.GetValue(), *Dist));
+	for (UParticleEmitter* E : System->Emitters)
+	{
+		if (E == nullptr)
+		{
+			continue;
+		}
+		FString Rates;
+		for (int32 L = 0; L < E->LODLevels.Num(); ++L)
+		{
+			const UParticleLODLevel* LOD = E->LODLevels[L];
+			const float R = LOD ? MaxSpawnRate(LOD->SpawnModule) : -1.f;
+			int32 Modules = LOD ? LOD->Modules.Num() : -1;
+			Rates += FString::Printf(TEXT("%s%.2f/%d"), L ? TEXT(",") : TEXT(""), R, Modules);
+		}
+		Out.Add(FString::Printf(TEXT("%s:%s"), *E->EmitterName.ToString(), *Rates));
 	}
 	return Out;
 }

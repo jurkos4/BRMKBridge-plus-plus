@@ -32,7 +32,7 @@
 #include "UObject/UObjectIterator.h"
 #include "UObject/UnrealType.h"
 
-#define BRMK_BRIDGE_VERSION TEXT("1.2.1")
+#define BRMK_BRIDGE_VERSION TEXT("1.2.5")
 
 namespace
 {
@@ -165,3 +165,38 @@ TArray<FString> UBRMKDiagTools::ListBridgeLibraries()
 	Out.Sort();
 	return Out;
 }
+
+bool UBRMKDiagTools::GetPropertyText(UObject* Object, FName PropertyName, FString& OutText)
+{
+	OutText.Reset();
+	if (Object == nullptr)
+	{
+		return false;
+	}
+	FProperty* Prop = FindFProperty<FProperty>(Object->GetClass(), PropertyName);
+	if (Prop == nullptr)
+	{
+		return false;
+	}
+	Prop->ExportTextItem(OutText, Prop->ContainerPtrToValuePtr<void>(Object), nullptr, Object, PPF_None);
+	return true;
+}
+
+bool UBRMKDiagTools::SetPropertyText(UObject* Object, FName PropertyName, const FString& Text)
+{
+	if (Object == nullptr)
+	{
+		return false;
+	}
+	FProperty* Prop = FindFProperty<FProperty>(Object->GetClass(), PropertyName);
+	if (Prop == nullptr)
+	{
+		return false;
+	}
+	Object->PreEditChange(Prop);
+	const TCHAR* Result = Prop->ImportText(*Text, Prop->ContainerPtrToValuePtr<void>(Object), PPF_None, Object);
+	FPropertyChangedEvent Event(Prop, EPropertyChangeType::ValueSet);
+	Object->PostEditChangeProperty(Event);
+	return Result != nullptr;
+}
+

@@ -40,7 +40,10 @@ MODULES = ["Core", "CoreUObject", "Engine", "UnrealEd", "BlueprintGraph",
            # Foliage and landscape splines (2026-09-15). The exports of both
            # ModKit DLLs match the stock 4.27 build completely
            # (Foliage 374/374, Landscape 1036/1036), so linking is safe.
-           "Foliage", "Landscape"]
+           "Foliage", "Landscape",
+           # UMG widget trees (1.2.4, BRMKWidgetTools): UWidgetBlueprint lives in
+           # UMGEditor, the widgets and slots in UMG.
+           "UMG", "UMGEditor"]
 
 EXPORT_RE = re.compile(r"^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)", re.M)
 

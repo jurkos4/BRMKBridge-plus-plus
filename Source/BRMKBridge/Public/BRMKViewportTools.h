@@ -96,4 +96,31 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Viewport")
 	static int32 MeasureAgainst(const FString& PreviousFramePath, int32 Threshold,
 		bool bRedrawFirst, TArray<float>& OutMaskStats, TArray<float>& OutRestStats);
+
+	/**
+	 * Starts Play In Editor, the same session the toolbar Play button starts,
+	 * in a new window. Python in 4.27 can only start Simulate, which has no
+	 * player controller, so HUD widgets and anything driven by the local player
+	 * could not be tested from a script at all.
+	 *
+	 * The request is queued: the session begins on the next editor tick, so
+	 * check for it from a LATER script call (EditorLevelLibrary.get_game_world).
+	 * Does not check for a running session: do that first from Python.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Viewport")
+	static bool RequestPlayInEditor();
+
+	/**
+	 * Saves a top-level window whose title contains TitleSubstring (for PIE:
+	 * "Preview") to an absolute .png path, with everything Slate draws in it:
+	 * the 3D view AND the UMG widgets on top. CaptureToFile reads the scene
+	 * viewport only, where UMG never appears.
+	 *
+	 * The window is found through Slate alone, never through UEngine or
+	 * UGameViewportClient members, whose layouts the Mod Kit changed.
+	 * OutSize is "WIDTHxHEIGHT" of the saved image, empty on failure.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Viewport")
+	static bool CaptureWindowToFile(const FString& TitleSubstring, const FString& AbsolutePngPath,
+		FString& OutSize);
 };

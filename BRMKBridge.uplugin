@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
-	"Version": 2,
-	"VersionName": "1.2.1",
+	"Version": 6,
+	"VersionName": "1.2.5",
 	"FriendlyName": "BRMK Bridge",
 	"Description": "Editor-only bridge that exposes to Python what UE 4.27 Python lacks: Blueprint graph authoring (T3D paste/copy, variables, functions with parameters, reparenting), material graph reading, synchronous viewport capture and measurement, mesh vertex data and convex collision, particle and sound cue building, and since 1.2 instance components on placed actors, splines and spline meshes, editor foliage (InstancedFoliageActor), landscape splines and layout diagnostics against the modkit ABI.",
 	"Category": "Scripting",

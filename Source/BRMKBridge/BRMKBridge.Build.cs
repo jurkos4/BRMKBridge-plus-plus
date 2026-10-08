@@ -38,6 +38,10 @@ public class BRMKBridge : ModuleRules
 			// Every module here MUST also be in MODULES in make_implibs.py.
 			"Foliage",
 			"Landscape",
+			// Widget trees (BRMKWidgetTools): widgets/slots in UMG, the widget
+			// blueprint class in UMGEditor.
+			"UMG",
+			"UMGEditor",
 		});
 	}
 }
