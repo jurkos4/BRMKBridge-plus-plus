@@ -14,6 +14,7 @@
 #include "BRMKWidgetTools.generated.h"
 
 class UWidgetBlueprint;
+class UWidget;
 
 UCLASS()
 class BRMKBRIDGE_API UBRMKWidgetTools : public UBlueprintFunctionLibrary
@@ -42,6 +43,32 @@ public:
 	static bool AddImage(UWidgetBlueprint* WidgetBlueprint, FName Name, UObject* BrushResource,
 		FVector2D AnchorMin, FVector2D AnchorMax, FVector2D Alignment,
 		FVector2D Position, FVector2D Size, int32 ZOrder, bool bIsVariable);
+
+	/**
+	 * Adds a widget of any UMG class (TextBlock, Border, Button, Slider, VerticalBox...) named Name,
+	 * replacing a widget of the same name. With ParentName None it goes on the root canvas and the
+	 * canvas slot gets anchors, alignment, position, size, z order and auto size; otherwise it is
+	 * added to that panel (VerticalBox, Border, Overlay...) and the canvas fields are ignored.
+	 * Returns the widget template so Python can set its properties (text, font, colours) - call
+	 * RecompileWidgetBlueprint afterwards. Returns None on failure.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Widget")
+	static UWidget* AddWidget(UWidgetBlueprint* WidgetBlueprint, UClass* WidgetClass, FName Name, FName ParentName,
+		FVector2D AnchorMin, FVector2D AnchorMax, FVector2D Alignment,
+		FVector2D Position, FVector2D Size, int32 ZOrder, bool bAutoSize, bool bIsVariable);
+
+	/** The named widget template of the tree (None when absent), for edits from Python. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Widget")
+	static UWidget* FindWidget(UWidgetBlueprint* WidgetBlueprint, FName Name);
+
+	/** Re-sets the canvas slot of a widget that sits on a canvas panel. Returns false otherwise. */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Widget")
+	static bool SetCanvasSlot(UWidgetBlueprint* WidgetBlueprint, FName Name, FVector2D AnchorMin, FVector2D AnchorMax,
+		FVector2D Alignment, FVector2D Position, FVector2D Size, int32 ZOrder, bool bAutoSize);
+
+	/** Marks the widget blueprint structurally modified and compiles it (after template edits). */
+	UFUNCTION(BlueprintCallable, Category = "BRMK|Widget")
+	static void RecompileWidgetBlueprint(UWidgetBlueprint* WidgetBlueprint);
 
 	/** Removes the named widget from the tree. Returns true if it was there. */
 	UFUNCTION(BlueprintCallable, Category = "BRMK|Widget")

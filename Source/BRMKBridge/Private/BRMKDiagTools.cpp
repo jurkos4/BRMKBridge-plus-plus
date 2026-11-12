@@ -32,7 +32,7 @@
 #include "UObject/UObjectIterator.h"
 #include "UObject/UnrealType.h"
 
-#define BRMK_BRIDGE_VERSION TEXT("1.2.5")
+#define BRMK_BRIDGE_VERSION TEXT("1.2.6")
 
 namespace
 {

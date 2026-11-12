@@ -5,3 +5,23 @@ Intermediate/
 *.pdb
 # Set-aside DLL copies from a staged install (build.ps1 -Stage); the next build cleans them up.
 *.old_*
+
+# --- added by cleanup archive: build output, caches, cooked packages (rebuilt from sources)
+Saved/
+Intermediate/
+DerivedDataCache/
+Binaries/*/*.pdb
+StagedBuilds/
+Cooked/
+*.pak
+*.ucas
+*.utoc
+*.pch
+*.ilk
+__pycache__/
+*.pyc
+.vs/
+node_modules/
+*.dmp
+*.tmp
+_DDC/

@@ -6,6 +6,7 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
+#include "Components/PanelWidget.h"
 #include "Engine/Texture2D.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
@@ -127,6 +128,103 @@ bool UBRMKWidgetTools::AddImage(UWidgetBlueprint* WidgetBlueprint, FName Name, U
 
 	Recompile(WidgetBlueprint);
 	return Tree->FindWidget(Name) == Image;
+}
+
+UWidget* UBRMKWidgetTools::AddWidget(UWidgetBlueprint* WidgetBlueprint, UClass* WidgetClass, FName Name, FName ParentName,
+	FVector2D AnchorMin, FVector2D AnchorMax, FVector2D Alignment,
+	FVector2D Position, FVector2D Size, int32 ZOrder, bool bAutoSize, bool bIsVariable)
+{
+	if (WidgetClass == nullptr || !WidgetClass->IsChildOf(UWidget::StaticClass()) || WidgetClass->HasAnyClassFlags(CLASS_Abstract) || Name.IsNone())
+	{
+		UE_LOG(LogBRMKWidget, Warning, TEXT("AddWidget: no usable widget class or no name"));
+		return nullptr;
+	}
+	UCanvasPanel* Root = GetCanvasRoot(WidgetBlueprint, true);
+	if (Root == nullptr)
+	{
+		UE_LOG(LogBRMKWidget, Warning, TEXT("AddWidget: no canvas root"));
+		return nullptr;
+	}
+	UWidgetTree* Tree = WidgetBlueprint->WidgetTree;
+	UPanelWidget* Parent = Root;
+	if (!ParentName.IsNone())
+	{
+		Parent = Cast<UPanelWidget>(Tree->FindWidget(ParentName));
+		if (Parent == nullptr)
+		{
+			UE_LOG(LogBRMKWidget, Warning, TEXT("AddWidget: parent %s is not a panel in the tree"), *ParentName.ToString());
+			return nullptr;
+		}
+	}
+	WidgetBlueprint->Modify();
+	DropWidget(Tree, Tree->FindWidget(Name));
+	Tree->Modify();
+	UWidget* Widget = Tree->ConstructWidget<UWidget>(WidgetClass, Name);
+	if (Widget == nullptr)
+	{
+		return nullptr;
+	}
+	Widget->bIsVariable = bIsVariable;
+	if (Parent == Root)
+	{
+		UCanvasPanelSlot* Slot = Root->AddChildToCanvas(Widget);
+		if (Slot == nullptr)
+		{
+			return nullptr;
+		}
+		Slot->SetAnchors(FAnchors(AnchorMin.X, AnchorMin.Y, AnchorMax.X, AnchorMax.Y));
+		Slot->SetAlignment(Alignment);
+		Slot->SetPosition(Position);
+		Slot->SetSize(Size);
+		Slot->SetZOrder(ZOrder);
+		Slot->SetAutoSize(bAutoSize);
+	}
+	else if (Parent->AddChild(Widget) == nullptr)
+	{
+		UE_LOG(LogBRMKWidget, Warning, TEXT("AddWidget: %s does not take more children"), *Parent->GetName());
+		return nullptr;
+	}
+	Recompile(WidgetBlueprint);
+	return Tree->FindWidget(Name);
+}
+
+UWidget* UBRMKWidgetTools::FindWidget(UWidgetBlueprint* WidgetBlueprint, FName Name)
+{
+	if (WidgetBlueprint == nullptr || WidgetBlueprint->WidgetTree == nullptr)
+	{
+		return nullptr;
+	}
+	return WidgetBlueprint->WidgetTree->FindWidget(Name);
+}
+
+bool UBRMKWidgetTools::SetCanvasSlot(UWidgetBlueprint* WidgetBlueprint, FName Name, FVector2D AnchorMin, FVector2D AnchorMax,
+	FVector2D Alignment, FVector2D Position, FVector2D Size, int32 ZOrder, bool bAutoSize)
+{
+	UWidget* Widget = FindWidget(WidgetBlueprint, Name);
+	UCanvasPanelSlot* Slot = Widget ? Cast<UCanvasPanelSlot>(Widget->Slot) : nullptr;
+	if (Slot == nullptr)
+	{
+		return false;
+	}
+	WidgetBlueprint->Modify();
+	Slot->Modify();
+	Slot->SetAnchors(FAnchors(AnchorMin.X, AnchorMin.Y, AnchorMax.X, AnchorMax.Y));
+	Slot->SetAlignment(Alignment);
+	Slot->SetPosition(Position);
+	Slot->SetSize(Size);
+	Slot->SetZOrder(ZOrder);
+	Slot->SetAutoSize(bAutoSize);
+	Recompile(WidgetBlueprint);
+	return true;
+}
+
+void UBRMKWidgetTools::RecompileWidgetBlueprint(UWidgetBlueprint* WidgetBlueprint)
+{
+	if (WidgetBlueprint != nullptr)
+	{
+		WidgetBlueprint->Modify();
+		Recompile(WidgetBlueprint);
+	}
 }
 
 bool UBRMKWidgetTools::RemoveWidget(UWidgetBlueprint* WidgetBlueprint, FName Name)
