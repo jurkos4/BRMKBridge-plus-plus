@@ -164,10 +164,10 @@ Comes by itself with every test that fails.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/img/queue-dark.png">
-  <img alt="Clawd: Waiting in line" src=".github/img/queue-light.png">
+  <img alt="Clawd: Who is working? A window with all Claude sessions, Pause and Stop" src=".github/img/queue-light.png">
 </picture>
 
-`line` `panel`
+`panel` opens the window, `line` tells Claude the same. The names of your sessions stay on your computer.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/img/memory-dark.png">

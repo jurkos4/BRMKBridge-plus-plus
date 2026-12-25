@@ -1,12 +1,12 @@
 """brmk-dev: one job at a time in the editor whoever asks, enough memory before anything big, and manners while the user is in another program."""
-import atexit, ctypes, json, os, subprocess, time
+import atexit, ctypes, glob, json, os, re, subprocess, time
 from ctypes import wintypes
-RUN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '_run'); LINE = os.path.join(RUN, 'line'); os.makedirs(LINE, exist_ok=True)
+RUN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '_run'); LINE = os.path.join(RUN, 'line'); SEEN = os.path.join(RUN, 'sessions'); os.makedirs(LINE, exist_ok=True); os.makedirs(SEEN, exist_ok=True)
 K, U = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.windll.user32
 K.CreateMutexW.restype = K.OpenProcess.restype = wintypes.HANDLE; K.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
 K.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]; K.ReleaseMutex.argtypes = K.CloseHandle.argtypes = [wintypes.HANDLE]; K.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
 FREE = ('help', 'panel', 'editor_status', 'build_status', 'line')          # answer at once, also while somebody else works
-MINE = os.path.join(LINE, '%d.json' % os.getpid()); held = 0; mutex = None
+MINE = os.path.join(LINE, '%d.json' % os.getpid()); held = 0; mutex = None; name = ('', 0)
 
 
 def alive(pid):
@@ -31,8 +31,21 @@ def people():
     return sorted(out, key=lambda x: (x['waits'], x['since']))
 
 
+def title():
+    """what the session is called in Claude, from its own record on this computer; only for the window (panel.py)"""
+    s = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
+    for f in glob.glob(os.path.join(os.path.expanduser('~'), '.claude', 'projects', '*', s + '.jsonl')) if s else []:
+        with open(f, 'rb') as h:
+            h.seek(max(0, os.path.getsize(f) - 3 * 2 ** 20)); n = re.findall(rb'"(?:customTitle|aiTitle)":"((?:[^"\\\\]|\\\\.)*)"', h.read())
+        if n: return json.loads(b'"%s"' % n[-1])
+    return ''
+
+
 def say(what, waits):
-    json.dump({'who': os.environ.get('CLAUDE_CODE_SESSION_ID', '')[:8] or 'pid %d' % os.getpid(), 'what': what, 'waits': waits, 'since': time.time()}, open(MINE, 'w'))
+    global name
+    if time.time() - name[1] > 60: name = (title(), time.time())          # it may be renamed
+    me = {'who': os.environ.get('CLAUDE_CODE_SESSION_ID', '')[:8] or 'pid %d' % os.getpid(), 'name': name[0], 'what': what, 'waits': waits, 'since': time.time()}; json.dump(me, open(MINE, 'w'))
+    if not waits: json.dump(me, open(os.path.join(SEEN, re.sub(r'\W', '_', me['who']) + '.json'), 'w'))          # stays: who was here lately
 
 
 def take(what, wait=900):
@@ -53,7 +66,7 @@ def give():
     global held
     if held == 1:
         try:
-            os.remove(MINE)
+            os.remove(MINE); os.utime(os.path.join(SEEN, re.sub(r'\W', '_', os.environ.get('CLAUDE_CODE_SESSION_ID', '')[:8] or 'pid %d' % os.getpid()) + '.json'))          # worked until now
         except OSError:
             pass
         K.ReleaseMutex(mutex)
