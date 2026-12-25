@@ -1,0 +1,10 @@
+_implib/
+_out/
+history/
+mcp/_run/
+mcp/config.json
+mcp/tests/bugs.json
+game_baseline.json
+__pycache__/
+*.pdb
+*.log

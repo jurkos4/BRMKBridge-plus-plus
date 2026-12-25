@@ -1,0 +1,7 @@
+{
+	"FileVersion": 3, "Version": 1, "VersionName": "0.1.0",
+	"FriendlyName": "BRMK Dev",
+	"Description": "Editor-only: node by node Blueprint edits, execution trace, multiplayer play sessions, input per player, network conditions, captures.",
+	"Category": "Editor", "CreatedBy": "BRMK", "CanContainContent": false, "IsBetaVersion": true, "Installed": false,
+	"Modules": [ { "Name": "BRMKDev", "Type": "Editor", "LoadingPhase": "PostEngineInit" } ]
+}
