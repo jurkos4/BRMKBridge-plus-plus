@@ -2,9 +2,8 @@
 import glob, json, os, re, shutil, subprocess, sys, time
 import server as S
 from server import tool, ed, keep, ROOT, RUN, KIT, Picture
-BLENDER = os.environ.get('BRMK_BLENDER', r'C:\Program Files (x86)\Steam\steamapps\common\Blender\blender.exe')
+BLENDER = os.environ.get('BRMK_BLENDER') or shutil.which('blender') or next(iter(sorted(glob.glob(r'C:\Program Files\Blender Foundation\*\blender.exe'), reverse=True)), r'C:\Program Files (x86)\Steam\steamapps\common\Blender\blender.exe')
 GAME = os.environ.get('BRMK_GAME', r'C:\Program Files (x86)\Steam\steamapps\common\Brick Rigs\BrickRigs')
-TOOLS_DIR = S.CFG['tools']
 NOWIN = 0x08000000
 MESH = ('blend', 'fbx', 'glb', 'gltf', 'obj', 'stl', 'ply', 'usd', 'usdz', 'usdc', 'abc')
 PIC = ('png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'bmp', 'psd', 'gif', 'tga', 'dds')
@@ -128,39 +127,10 @@ def running(exe):
     return exe.lower() in subprocess.run(['tasklist', '/fi', 'imagename eq ' + exe], capture_output=True, text=True, creationflags=NOWIN).stdout.lower()
 
 
-def same_ini():
-    """the game writes LastPIEUGCFile at every play session; the cooker then throws its whole cache away. Put the value of the last cook back"""
-    ini = os.path.join(ROOT, 'Saved', 'Config', 'Windows', 'Game.ini'); old = os.path.join(ROOT, 'Saved', 'Cooked', 'WindowsNoEditor', 'BrickRigs', 'Metadata', 'CookedIniVersion.txt')
-    if not (os.path.exists(ini) and os.path.exists(old)):
-        return None
-    m = re.search(r'LastPIEUGCFile:0=(.*)', open(old, encoding='utf-8', errors='replace').read()) or re.search(r'LastPIEUGCFile[^=\n]*=(.*)', open(old, encoding='utf-8', errors='replace').read())
-    raw = open(ini, 'rb').read(); enc = 'utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8'; t = raw.decode(enc)
-    n = re.search(r'(?m)^LastPIEUGCFile=(.*?)\r?$', t)
-    if not m or not n or n.group(1).strip() == m.group(1).strip():
-        return False
-    open(ini, 'wb').write((t[:n.start(1)] + m.group(1).strip() + t[n.end(1):]).encode(enc))
-    return True
-
-
 @tool
-def build_mod(script: str = S.CFG['build_mod'][0], cook: str = S.CFG['build_mod'][1], pak: str = S.CFG['build_mod'][2], install: bool = False):
-    """Cook, pack and (install=true) put a mod's pak into the game: only when the game is closed, with the old pak kept next to the new one in BRMK/pak. script is in BRMK/tools, cook a .sh that cooks its packages. Runs in the background: call build_status for the result."""
-    if S.ue_live.editor_running() and ed('RESULT = bool(E.worlds())'):
-        return {'ok': False, 'error': 'a play session is running; cooking next to it has crashed the editor'}
-    S.quiet.room(8, 'cooking')
-    log = os.path.join(RUN, 'build.json')
-    if os.path.exists(log) and json.load(open(log)).get('state') == 'running' and time.time() - os.path.getmtime(log) < 1800:
-        return {'ok': False, 'error': 'a build is already running'}
-    json.dump({'state': 'running', 'since': time.time()}, open(log, 'w'))
-    subprocess.Popen([sys.executable, os.path.join(S.HERE, 'build.py'), script, cook, pak, '1' if install else '0'], creationflags=NOWIN)
-    return {'ok': True, 'started': True}
-
-
-@tool
-def build_status():
-    """How the last build_mod went or how far it is."""
-    p = os.path.join(RUN, 'build.json')
-    return dict(json.load(open(p)), ok=True) if os.path.exists(p) else {'ok': True, 'state': 'none yet'}
+def cook_help():
+    """How to cook, pack and check a mod: read this before the first cook of a session. Folder mods and paks that replace game files, each mod on its own, with the commands to run."""
+    return {'ok': True, 'text': open(os.path.join(S.HERE, 'COOK.md'), encoding='utf-8').read(), 'kit': S.CFG['kit'], 'unrealpak': next((x for x in S.CFG['unrealpak'] if os.path.exists(x)), None)}
 
 
 def mod_paks():

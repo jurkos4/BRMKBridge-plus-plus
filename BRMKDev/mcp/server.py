@@ -16,7 +16,7 @@ for d in (RUN, TESTS, HIST):
 free = False          # an answer that needs no turn is being worked out
 SESSION = ue_live.Session(project='BrickRigs', timeout=600)
 TOOLS = {}
-RARE = ('real_check', 'speed_check', 'build_point', 'bp_rewrite', 'test_film', 'line', 'bp_guard', 'bp_read', 'bp_edit', 'bp_history', 'convert', 'export_asset', 'mod_conflicts', 'sounds', 'live', 'map_check', 'test_compare', 'effect', 'animation', 'widget', 'from_blender', 'panel', 'play_view', 'build_status', 'perf', 'scene')          # not in the list, to keep it short: help shows them, do runs them
+RARE = ('real_check', 'speed_check', 'build_point', 'bp_rewrite', 'test_film', 'line', 'bp_guard', 'bp_read', 'bp_edit', 'bp_history', 'convert', 'export_asset', 'mod_conflicts', 'sounds', 'live', 'map_check', 'test_compare', 'effect', 'animation', 'widget', 'from_blender', 'panel', 'play_view', 'perf', 'scene')          # not in the list, to keep it short: help shows them, do runs them
 TYPES = {str: 'string', int: 'integer', float: 'number', bool: 'boolean', list: 'array', dict: 'object'}
 
 

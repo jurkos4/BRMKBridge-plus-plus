@@ -243,7 +243,7 @@ def release(mod: str, change: str = '', version: str = '', build: bool = False, 
     if old is not None:
         diff = {'new': sorted(set(now) - set(old)), 'changed': sorted(k for k in now if k in old and now[k] != old[k]), 'gone': sorted(set(old) - set(now))}
         if not any(diff.values()):
-            return {'ok': False, 'error': 'this pak is the same as release %s; build it first (build_mod)' % d['released'][-1]['version']}
+            return {'ok': False, 'error': 'this pak is the same as release %s; cook and pack it first (cook_help)' % d['released'][-1]['version']}
     out = os.path.join(RELEASES, '%s_%s' % (mod, v)); os.makedirs(out, exist_ok=True); shutil.copy2(pak, out)
     lines = ['- ' + c for c in d['open']]; head = '# %s %s' % (title or mod, v)
     how = install or 'Close Brick Rigs, put `%s` into `Brick Rigs/BrickRigs/Content/Paks` and replace the old one. Servers need it too.' % os.path.basename(pak)

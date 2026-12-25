@@ -5,7 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); RUN = os.path.join(HERE, '_ru
 K, U = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.windll.user32
 K.CreateMutexW.restype = K.OpenProcess.restype = wintypes.HANDLE; K.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
 K.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]; K.ReleaseMutex.argtypes = K.CloseHandle.argtypes = [wintypes.HANDLE]; K.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
-FREE = ('help', 'panel', 'editor_status', 'build_status', 'line')          # answer at once, also while somebody else works
+FREE = ('help', 'panel', 'editor_status', 'cook_help', 'line')          # answer at once, also while somebody else works
 MINE = os.path.join(LINE, '%d.json' % os.getpid()); held = 0; mutex = None; name = ('', 0)
 
 

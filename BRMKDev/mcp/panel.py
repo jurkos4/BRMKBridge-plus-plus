@@ -16,7 +16,7 @@ BACK, CARD, LINE, FG, MUTE, ORANGE, RED, GREEN, SAY = '#0d1117', '#151b23', '#3d
 W, P = 400, 4
 DOES = {'test_run': 'Testing', 'test_all': 'Running all tests', 'test_sides': 'Testing from three sides', 'test_film': 'Filming', 'swarm': 'Sending in the swarm', 'bp_write': 'Writing a Blueprint', 'bp_rewrite': 'Writing a Blueprint', 'bp_read': 'Reading a Blueprint',
         'graph': 'Reading a Blueprint', 'bp_compile': 'Compiling', 'look': 'Looking at', 'change': 'Changing', 'do': 'Working on', 'play_start': 'Starting a play session', 'play_control': 'Running a play session', 'play_act': 'Playing', 'play_view': 'Watching', 'play_camera': 'Moving the camera',
-        'editor_start': 'Starting the ModKit', 'editor_stop': 'Closing the ModKit', 'editor_shot': 'Taking a picture', 'import_file': 'Importing', 'from_blender': 'Fetching from Blender', 'build_mod': 'Building the mod', 'build_point': 'Keeping a safe copy', 'material': 'Working on a material', 'structure': 'Building parts'}
+        'editor_start': 'Starting the ModKit', 'editor_stop': 'Closing the ModKit', 'editor_shot': 'Taking a picture', 'import_file': 'Importing', 'from_blender': 'Fetching from Blender', 'cook_help': 'Reading how to cook', 'build_point': 'Keeping a safe copy', 'material': 'Working on a material', 'structure': 'Building parts'}
 MOOD = {'test_film': 'film', 'play_camera': 'film', 'editor_shot': 'camera', 'swarm': 'swarm', 'test_sides': 'sides', 'test_run': 'players', 'test_all': 'players', 'play_start': 'players', 'play_act': 'players', 'import_file': 'import', 'from_blender': 'import'}
 
 ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('brmk.dev.panel')          # its own place in the taskbar, not Python's

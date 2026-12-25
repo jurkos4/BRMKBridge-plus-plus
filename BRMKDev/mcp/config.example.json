@@ -1,11 +1,9 @@
 {
   "kit": "C:\\BRMK\\BRMK-Windows-1.11.7",
-  "tools": "C:\\BRMK\\tools",
   "paks": "C:\\BRMK\\pak",
   "unrealpak": ["C:\\UE_4.27\\Engine\\Binaries\\Win64\\UnrealPak.exe"],
   "engine": "C:\\UE_4.27\\Engine",
   "msvc": "C:\\Program Files (x86)\\Microsoft Visual Studio\\2019\\Community\\VC\\Tools\\MSVC\\14.29.30133\\bin\\Hostx64\\x64",
   "swktool": "",
-  "build_mod": ["make_my_pak.py", "C:\\MyMod\\cook.sh", "MyMod_P.pak"],
   "never_share": ""
 }

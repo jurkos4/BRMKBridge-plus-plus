@@ -6,7 +6,7 @@
 </h1>
 
 **A fork of [BRMKBridge](https://kilivanchik.cc/Kilivanchik/BRMKBridge) by Kilivanchik**, for the Brick Rigs ModKit (Unreal Engine 4.27). For any mod: items, vehicles, maps, game modes.
-The bridge lets an AI agent reach what the ModKit's Python cannot. BRMKBridge++ keeps all of that and adds a second plugin and 55 tools (30 shown at once, the rest through `help`), so that Claude can also *play* your mod, test it in multiplayer, film it and fix it.
+The bridge lets an AI agent reach what the ModKit's Python cannot. BRMKBridge++ keeps all of that and adds a second plugin and 54 tools (30 shown at once, the rest through `help`), so that Claude can also *play* your mod, test it in multiplayer, film it and fix it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/img/hello-dark.png">
@@ -159,7 +159,7 @@ Comes by itself with every test that fails.
   <img alt="Clawd: Undo a whole build" src=".github/img/undo-light.png">
 </picture>
 
-`build_point`
+`build_point` keeps a whole folder; with `restore` changed and deleted assets come back, and it lists what is new since.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/img/import-dark.png">
@@ -173,7 +173,7 @@ Comes by itself with every test that fails.
   <img alt="Clawd: Safe releases" src=".github/img/mods-light.png">
 </picture>
 
-`mod_conflicts` `update_check` `build_mod` `release` `bug` `perf` `map_check`
+`mod_conflicts` `update_check` `cook_help` `release` `bug` `perf` `map_check`
 
 `speed_check` measures every item of your mod and names what got slower since the last version.
 
@@ -199,12 +199,11 @@ A click on a session shows its newest picture or film, a click on a test what ha
 
 The boxes with text are shortened examples of what the tools say.
 
-## Not finished yet
+## Good to know
 
-- `build_point ... restore` is written but not tried out. `watch.py` needs a separate program that is not in here.
-- Download, install, tests and undo were tried on one real ModKit, not yet on somebody else's computer.
-- `build_mod` needs your own cook script; name it in `BRMKDev/mcp/config.json`.
-- Built for Mod Kit 1.11.7. After a game update the plugins may have to be built again: `BRMKDev/build.ps1`, with the paths in `config.json`.
+- **Cooking:** Claude cooks each mod on its own, in about a minute, from [written instructions](BRMKDev/mcp/COOK.md) (`cook_help`). It needs `UnrealPak.exe` from Unreal Engine 4.27; its place goes into `BRMKDev/mcp/config.json`.
+- **Blender** has to be installed for `from_blender`, `live_link` and `.blend` files. `ffmpeg` is needed for films.
+- **Built for Mod Kit 1.11.7.** After a game update the plugins may have to be built again: `BRMKDev/build.ps1`.
 
 ## What is where
 
