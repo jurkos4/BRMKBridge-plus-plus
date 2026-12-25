@@ -2,7 +2,7 @@
 # brmk-dev checks itself: keys reach one player only, the server agrees, a multicast arrives, lag delays only the server's copy
 def test(t):
     import time
-    own = '/Game/BRMKDevTest/BP_DevTest'; own = own if unreal.EditorAssetLibrary.does_asset_exist(own) else None          # counts by a multicast; only where these tools are made
+    own = '/Game/BRMKDevTest/BP_DevTest'; own = own if unreal.load_object(None, own + '.BP_DevTest') else None          # counts by a multicast; only where these tools are made
     act = own and t.spawn(own + '.BP_DevTest_C', t.pawn(0).get_actor_location())
     # spawn points are random and one of them faces a wall: both into the open, looking away from each other
     o = t.open_ground()
