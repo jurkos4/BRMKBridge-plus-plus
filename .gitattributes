@@ -1,0 +1,4 @@
+*.bat -text
+*.dll binary
+*.webp binary
+*.png binary
