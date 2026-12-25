@@ -1,5 +1,6 @@
 """brmk-dev's window for the user: which Claude sessions work in the editor, what they do, Pause and Stop.  panel.py [folder] shows another _run folder (for pictures and tests)"""
-import ctypes, json, os, quiet, socket, sys, time, tkinter as tk
+import ctypes, json, os, quiet, socket, subprocess, sys, threading, time, tkinter as tk, urllib.request
+from ctypes import wintypes
 from tkinter import font as fonts
 from clawd import pixels
 OTHER = len(sys.argv) > 1; RUN = sys.argv[1] if OTHER else quiet.RUN; STOP, PAUSE = (os.path.join(RUN, x) for x in ('STOP', 'PAUSE')); LATELY = 15 * 60
@@ -96,11 +97,88 @@ def sessions():
     k = {'works': 0, 'waits': 1, 'rests': 2}; return sorted(out.values(), key=lambda x: (k[x['state']], x['t'] if x['state'] == 'rests' else -x['t']))[:6]
 
 
+def results():
+    try: return [x for x in json.load(open(os.path.join(RUN, 'results.json'))) if time.time() - x['time'] < 24 * 3600][:-5:-1]
+    except (OSError, ValueError): return []
+
+
+def show(path):
+    if path and os.path.exists(path): os.startfile(path)
+
+
+# ---- a Windows message when a long job is done or somebody must act
+class NOTE(ctypes.Structure):
+    _fields_ = [('size', wintypes.DWORD), ('wnd', wintypes.HWND), ('id', wintypes.UINT), ('flags', wintypes.UINT), ('msg', wintypes.UINT), ('icon', wintypes.HANDLE), ('tip', wintypes.WCHAR * 128), ('state', wintypes.DWORD), ('mask', wintypes.DWORD),
+                ('info', wintypes.WCHAR * 256), ('version', wintypes.UINT), ('title', wintypes.WCHAR * 64), ('kind', wintypes.DWORD), ('guid', ctypes.c_byte * 16), ('balloon', wintypes.HANDLE)]
+
+
+sh = ctypes.windll.shell32; sh.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTE)]; note = NOTE(); note.size = ctypes.sizeof(note); told = [False]
+
+
+def tell(title, text):
+    """Windows' own message; nothing while a game or a film fills the screen"""
+    q = ctypes.c_int(); sh.SHQueryUserNotificationState(ctypes.byref(q))
+    if q.value in (2, 3, 4) or OTHER: return False
+    if not told[0]:
+        u = ctypes.windll.user32; u.LoadImageW.restype = wintypes.HANDLE; u.LoadImageW.argtypes = [wintypes.HANDLE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        note.wnd = ctypes.windll.user32.GetParent(w.winfo_id()); note.id = 1; note.icon = note.balloon = u.LoadImageW(None, ico(), 1, 64, 64, 0x10); note.tip = 'Claude in the ModKit'; note.flags = 2 | 4; told[0] = bool(sh.Shell_NotifyIconW(0, ctypes.byref(note)))
+    note.flags, note.title, note.info, note.kind = 2 | 4 | 16, title[:63], text[:255], 4 | 0x20 | 0x10; return bool(sh.Shell_NotifyIconW(1, ctypes.byref(note)))          # own icon, no sound
+
+
+def ico():
+    """the same face as a file, which Windows wants for its messages: a PNG in an ICO"""
+    p = os.path.join(quiet.RUN, 'clawd.ico'); png = os.path.join(quiet.RUN, 'clawd.png'); icons[0].write(png, format='png'); d = open(png, 'rb').read(); open(p, 'wb').write(b'\0\0\1\0\1\0' + bytes([64, 64, 0, 0, 1, 0, 32, 0]) + len(d).to_bytes(4, 'little') + (22).to_bytes(4, 'little') + d); return p
+
+
+busy = {}
+
+
+def watch(L):
+    """who worked for more than a minute and is done now"""
+    for x in L:
+        if x['state'] == 'works': busy[x['who']] = (x['since'], x['what'], x.get('name'))
+        elif x['who'] in busy:
+            since, what, n = busy.pop(x['who'])
+            if time.time() - since > 60: tell('Done: ' + words(what), n or 'Claude session')
+
+
+# ---- a newer version on GitHub. Only a copy that was downloaded asks (it has version.txt), once a day at most
+TOP = os.path.dirname(os.path.dirname(quiet.HERE)); FROM = 'https://raw.githubusercontent.com/jurkos4/BRMKBridge-plus-plus/main/version.txt'; newer = ['']
+
+
+def ask():
+    v = os.path.join(TOP, 'version.txt')
+    if OTHER or not os.path.exists(v): return
+    try:
+        n = urllib.request.urlopen(urllib.request.Request(FROM, headers={'User-Agent': 'BRMKBridge'}), timeout=8).read(40).decode().strip(); k = lambda t: [int(a) for a in t.split('.')]
+        if k(n) > k(open(v).read().strip()): newer[0] = n
+    except (OSError, ValueError): pass          # no network, or the page is private
+    threading.Timer(24 * 3600, ask).start()
+
+
 beat = [0]
 
 
+def link(a, b, to):
+    """a click between these two heights shows a picture, film or folder, or does something"""
+    LINKS.append((a, b, to))
+
+
+LINKS = []
+
+
+def under(e): return next((to for a, b, to in LINKS if a <= e.y <= b), None)
+
+
+def click(e):
+    to = under(e); to() if callable(to) else show(to)
+
+
+rows.bind('<Button-1>', click); rows.bind('<Motion>', lambda e: rows.configure(cursor='hand2' if under(e) else ''))
+
+
 def draw():
-    L = sessions(); st, pa = os.path.exists(STOP), os.path.exists(PAUSE); at = next((x for x in L if x['state'] == 'works'), None); n = beat[0]
+    del LINKS[:]; L = sessions(); st, pa = os.path.exists(STOP), os.path.exists(PAUSE); at = next((x for x in L if x['state'] == 'works'), None); n = beat[0]
     if st: mood, head, sub = 'stop', 'Stopped', 'Claude does nothing until you press Continue.'
     elif pa: mood, head, sub = 'pause', 'Paused', 'The running step still ends, then Claude waits.' if at else 'Claude waits for you.'
     elif at: mood, head, sub = MOOD.get(at['what'].split(' ')[0], 'work'), words(at['what']), '%d s' % at['t']
@@ -116,21 +194,29 @@ def draw():
     for x in L:
         c = {'works': ORANGE, 'waits': '#d29922', 'rests': LINE}[x['state']]; rows.create_rectangle(12, y, W - 12, y + 42, fill=CARD, outline=LINE); rows.create_rectangle(12, y, 16, y + 43, fill=c, width=0)
         t = {'works': 'works · ' + ago(x['t']), 'waits': 'waits · ' + ago(x['t']), 'rests': ago(x['t']) + ' ago'}[x['state']]; rows.create_text(W - 22, y + 13, text=t, fill=c if x['state'] != 'rests' else MUTE, font=small, anchor='e')
-        rows.create_text(26, y + 13, text=cut(x.get('name') or 'Claude session ' + x['who'], bold, W - 60 - small.measure(t)), fill=FG, font=bold, anchor='w'); rows.create_text(26, y + 30, text=cut(('Last: ' if x['state'] == 'rests' else 'Next: ' if x['state'] == 'waits' else '') + words(x['what']), small, W - 56), fill=MUTE, font=small, anchor='w'); y += 48
+        rows.create_text(26, y + 13, text=cut(x.get('name') or 'Claude session ' + x['who'], bold, W - 60 - small.measure(t)), fill=FG, font=bold, anchor='w'); rows.create_text(26, y + 30, text=cut(('Last: ' if x['state'] == 'rests' else 'Next: ' if x['state'] == 'waits' else '') + words(x['what']), small, W - 56), fill=MUTE, font=small, anchor='w'); link(y, y + 42, x.get('made')) if x.get('made') else None; y += 48
+    R = results()
+    if R: rows.create_text(14, y + 10, text='LAST TESTS', fill=MUTE, font=(small.actual('family'), 8), anchor='w'); y += 24
+    for x in R:
+        t = ago(time.time() - x['time']) + ' ago'; rows.create_text(26, y + 8, text='✓' if x['ok'] else '✕', fill=GREEN if x['ok'] else RED, font=bold); rows.create_text(W - 22, y + 8, text=t, fill=MUTE, font=small, anchor='e')
+        rows.create_text(40, y + 8, text=cut(x['test'].replace('_', ' ') + ('' if x['ok'] else ': ' + (x['why'] or 'failed')), small, W - 80 - small.measure(t)), fill=FG, font=small, anchor='w'); link(y - 3, y + 19, x.get('show')); y += 22
+    if newer[0]: rows.create_rectangle(12, y + 4, W - 12, y + 34, fill=SAY, outline=ORANGE); rows.create_text(W // 2, y + 19, text='Version %s is there. Click to install it' % newer[0], fill=ORANGE, font=bold); link(y + 4, y + 34, lambda: subprocess.Popen(['cmd', '/c', 'start', '', os.path.join(TOP, 'install.bat'), '--update'])); y += 40
     rows.configure(height=y)
     bp.configure(text='  Resume' if pa else '  Pause', image=S['play' if pa else 'pause'], bg=GREEN if pa else '#212830', fg=BACK if pa else FG, activebackground='#56d364' if pa else '#2f3742', activeforeground=BACK if pa else FG)
     bs.configure(text='  Continue' if st else '  Stop', image=S['go' if st else 'stop'], bg=GREEN if st else '#212830', fg=BACK if st else FG, activebackground='#56d364' if st else '#3a1d1d', activeforeground=BACK if st else FG)
 
 
 def tick():
-    beat[0] += 1
+    beat[0] += 1; watch(sessions())
     try:
         draw()
     except OSError: pass          # a file went while it was read
     w.after(400, tick)
 
 
-tick(); w.update_idletasks(); h = ctypes.windll.user32.GetParent(w.winfo_id()); ctypes.windll.dwmapi.DwmSetWindowAttribute(h, 20, ctypes.byref(ctypes.c_int(1)), 4)          # dark title bar
+threading.Thread(target=ask, daemon=True).start(); tick(); w.update_idletasks(); h = ctypes.windll.user32.GetParent(w.winfo_id()); ctypes.windll.dwmapi.DwmSetWindowAttribute(h, 20, ctypes.byref(ctypes.c_int(1)), 4)          # dark title bar
 w.deiconify(); w.update()
 if front and ctypes.windll.user32.GetForegroundWindow() != front: ctypes.windll.user32.SetForegroundWindow(front)          # never takes the keyboard from a game
 w.mainloop()
+if told[0]: sh.Shell_NotifyIconW(2, ctypes.byref(note))
+os._exit(0)          # not waiting for the daily question

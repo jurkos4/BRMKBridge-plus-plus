@@ -6,13 +6,15 @@
 </h1>
 
 **A fork of [BRMKBridge](https://kilivanchik.cc/Kilivanchik/BRMKBridge) by Kilivanchik**, for the Brick Rigs ModKit (Unreal Engine 4.27). For any mod: items, vehicles, maps, game modes.
-The bridge lets an AI agent reach what the ModKit's Python cannot. BRMKBridge++ keeps all of that and adds a second plugin and 54 tools (30 shown at once, the rest through `help`), so that Claude can also *play* your mod, test it in multiplayer, film it and fix it.
+The bridge lets an AI agent reach what the ModKit's Python cannot. BRMKBridge++ keeps all of that and adds a second plugin and 55 tools (30 shown at once, the rest through `help`), so that Claude can also *play* your mod, test it in multiplayer, film it and fix it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/img/hello-dark.png">
   <img alt="Clawd: Clawd says hello" src=".github/img/hello-light.png">
 </picture>
 
+
+<p align="center"><img alt="Four simulated players grab, drop and throw items while Clawd's window shows the sessions at work" src=".github/img/swarm-live.webp" width="920"></p>
 
 > Work in progress. Unofficial, not affiliated with Fluppisoft or Anthropic.
 
@@ -25,7 +27,24 @@ You need Windows, the Brick Rigs ModKit, [Python 3.10 or newer](https://www.pyth
 3. Start the ModKit, open a **new** Claude session and say: *"Check the ModKit editor with brmk-dev"*.
 
 The installer copies the two plugins, switches them and the editor's Python on, lets the editor listen **to this computer only**, and registers the tools with Claude Code. For other programs it prints the text to paste.
-`install.bat --undo` puts everything back as it was. `install.bat --kit "D:\My\ModKit"` names the folder yourself.
+
+**Something does not work?** `install.bat --check` looks at every part and tells you in plain words what to do. It changes nothing.
+**A new version?** The window shows it; one click installs it, or `install.bat --update`. Your settings and your own tests stay.
+**Enough of it?** `install.bat --undo` puts everything back as it was. `install.bat --kit "D:\My\ModKit"` names the folder yourself.
+
+## Things you can say to Claude
+
+- "Test my gun with three players and film it."
+- "Let the swarm play with my mod for a minute. What breaks?"
+- "Does my door also work for somebody who joins late?"
+- "Make a lamp that switches on when a player comes near."
+- "Why does nothing happen when I press E? Find out and fix it."
+- "Bring in this model from Blender, make it an item, and update it every time I save."
+- "My explosion looks weak. Show me before and after."
+- "Did my mod get slower since the last version?"
+- "Keep a safe copy first, then rebuild the turret. If I don't like it, go back."
+- "Is there another mod that changes the same files as mine?"
+- "Build the mod and write the change list."
 
 ## What is new
 
@@ -156,6 +175,8 @@ Comes by itself with every test that fails.
 
 `mod_conflicts` `update_check` `build_mod` `release` `bug` `perf` `map_check`
 
+`speed_check` measures every item of your mod and names what got slower since the last version.
+
 ### It behaves on your computer
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/img/mouse-dark.png">
@@ -168,6 +189,7 @@ Comes by itself with every test that fails.
 </picture>
 
 `panel` opens the window, `line` tells Claude the same. The names of your sessions stay on your computer.
+A click on a session shows its newest picture or film, a click on a test what happened in it. When a job of more than a minute is done, Windows tells you, but never over a fullscreen game.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/img/memory-dark.png">

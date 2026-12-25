@@ -6,7 +6,10 @@ d = tempfile.mkdtemp(); [os.makedirs(os.path.join(d, x)) for x in ('line', 'sess
 def run(w, *_):
     a, b = [x for f in w.winfo_children() if isinstance(f, tk.Frame) for x in f.winfo_children()]
     a.invoke(); assert there('PAUSE') and 'Resume' in a['text']; a.invoke(); assert not there('PAUSE') and 'Pause' in a['text']
-    a.invoke(); b.invoke(); assert there('STOP') and 'Continue' in b['text']; b.invoke(); assert not there('STOP') and not there('PAUSE') and 'Stop' in b['text']; done.append(1); w.destroy()
+    a.invoke(); b.invoke(); assert there('STOP') and 'Continue' in b['text']; b.invoke(); assert not there('STOP') and not there('PAUSE') and 'Stop' in b['text']; done.append(1); w.destroy(); raise SystemExit
 
 
-tk.Tk.mainloop = run; runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'panel.py')); assert done; print('ok')
+tk.Tk.mainloop = run; 
+try: runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'panel.py'))
+except SystemExit: pass
+assert done; print('ok')

@@ -16,7 +16,7 @@ for d in (RUN, TESTS, HIST):
 free = False          # an answer that needs no turn is being worked out
 SESSION = ue_live.Session(project='BrickRigs', timeout=600)
 TOOLS = {}
-RARE = ('real_check', 'build_point', 'bp_rewrite', 'test_film', 'line', 'bp_guard', 'bp_read', 'bp_edit', 'bp_history', 'convert', 'export_asset', 'mod_conflicts', 'sounds', 'live', 'map_check', 'test_compare', 'effect', 'animation', 'widget', 'from_blender', 'panel', 'play_view', 'build_status', 'perf', 'scene')          # not in the list, to keep it short: help shows them, do runs them
+RARE = ('real_check', 'speed_check', 'build_point', 'bp_rewrite', 'test_film', 'line', 'bp_guard', 'bp_read', 'bp_edit', 'bp_history', 'convert', 'export_asset', 'mod_conflicts', 'sounds', 'live', 'map_check', 'test_compare', 'effect', 'animation', 'widget', 'from_blender', 'panel', 'play_view', 'build_status', 'perf', 'scene')          # not in the list, to keep it short: help shows them, do runs them
 TYPES = {str: 'string', int: 'integer', float: 'number', bool: 'boolean', list: 'array', dict: 'object'}
 
 
@@ -270,7 +270,9 @@ def test_run(name: str, code: str = '', players: int = 1, mode: str = 'standalon
         return {'ok': False, 'error': 'no such test', 'tests': [x[:-3] for x in os.listdir(TESTS)]}
     else:
         h = json.loads(open(p, encoding='utf-8').readline().split('play:')[1]); players, mode, timeout, args = h['players'], h['mode'], h['timeout'], dict(h['args'], **args)
-    return run_test(name, open(p, encoding='utf-8').read(), None if in_running_session else dict({'players': players, 'mode': mode}, **more), timeout, args)
+    r = run_test(name, open(p, encoding='utf-8').read(), None if in_running_session else dict({'players': players, 'mode': mode}, **more), timeout, args); q = r.get('flight') or {}; d = os.path.join(RUN, name + '_flight'); shots = [x[2] for x in r.get('log', []) if len(x) > 2 and x[1] in ('shot', 'camera') and str(x[2]).endswith('.png')]
+    quiet.result(name + (' (%s)' % more['side'] if more.get('side') else ''), r['ok'], r.get('error') or '; '.join(str(c['check']) for c in r.get('checks', []) if not c['ok']), r.get('seconds'), d if q.get('file') else shots[-1] if shots else p)
+    return r
 
 
 def head(n):
@@ -493,7 +495,8 @@ def call(name, args):
         if turn:
             quiet.give()
         free = False
-    status('idle'); png = r.pop('png', []) if isinstance(r, Picture) else []
+    status('idle'); png = r.pop('png', []) if isinstance(r, Picture) else []; new = r.get('film') or (png or [None])[-1]
+    if isinstance(new, str) and os.path.exists(new): quiet.made(os.path.abspath(new))
     c = [{'type': 'text', 'text': json.dumps(r, ensure_ascii=False, default=str)}]
     for p in png:
         if os.path.exists(p):
@@ -529,7 +532,7 @@ def main():
 
 if __name__ == '__main__':
     sys.modules['server'] = sys.modules['__main__']          # assets.py adds its tools to this very module
-    import assets, more, anything, ops, guard, swarm  # noqa: F401
+    import assets, more, anything, ops, guard, swarm, speed  # noqa: F401
     try: import real  # noqa: F401
     except ImportError: pass          # only where swktool is
     main()

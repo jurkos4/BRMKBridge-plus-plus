@@ -1,7 +1,7 @@
 """brmk-dev: one job at a time in the editor whoever asks, enough memory before anything big, and manners while the user is in another program."""
 import atexit, ctypes, glob, json, os, re, subprocess, time
 from ctypes import wintypes
-RUN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '_run'); LINE = os.path.join(RUN, 'line'); SEEN = os.path.join(RUN, 'sessions'); os.makedirs(LINE, exist_ok=True); os.makedirs(SEEN, exist_ok=True)
+HERE = os.path.dirname(os.path.abspath(__file__)); RUN = os.path.join(HERE, '_run'); LINE = os.path.join(RUN, 'line'); SEEN = os.path.join(RUN, 'sessions'); os.makedirs(LINE, exist_ok=True); os.makedirs(SEEN, exist_ok=True)
 K, U = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.windll.user32
 K.CreateMutexW.restype = K.OpenProcess.restype = wintypes.HANDLE; K.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
 K.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]; K.ReleaseMutex.argtypes = K.CloseHandle.argtypes = [wintypes.HANDLE]; K.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
@@ -45,7 +45,30 @@ def say(what, waits):
     global name
     if time.time() - name[1] > 60: name = (title(), time.time())          # it may be renamed
     me = {'who': os.environ.get('CLAUDE_CODE_SESSION_ID', '')[:8] or 'pid %d' % os.getpid(), 'name': name[0], 'what': what, 'waits': waits, 'since': time.time()}; json.dump(me, open(MINE, 'w'))
-    if not waits: json.dump(me, open(os.path.join(SEEN, re.sub(r'\W', '_', me['who']) + '.json'), 'w'))          # stays: who was here lately
+    if not waits:          # stays: who was here lately, with the last thing made
+        try: me['made'] = json.load(open(os.path.join(SEEN, who() + '.json'))).get('made')
+        except (OSError, ValueError): pass
+        json.dump(me, open(os.path.join(SEEN, who() + '.json'), 'w'))
+
+
+def who():
+    return re.sub(r'\W', '_', os.environ.get('CLAUDE_CODE_SESSION_ID', '')[:8] or 'pid %d' % os.getpid())
+
+
+def made(path):
+    """the newest picture or film of this session: a click on its row in the window opens it"""
+    p = os.path.join(SEEN, who() + '.json')
+    try:
+        d = json.load(open(p)); d['made'] = path; json.dump(d, open(p, 'w'))
+    except (OSError, ValueError): pass
+
+
+def result(test, ok, why, seconds, show):
+    """a finished test for the window; the last 20 stay"""
+    p = os.path.join(RUN, 'results.json')
+    try: L = json.load(open(p))
+    except (OSError, ValueError): L = []
+    L.append({'test': test, 'ok': ok, 'why': why, 'seconds': seconds, 'show': show, 'time': time.time(), 'by': name[0]}); json.dump(L[-20:], open(p + '.tmp', 'w')); os.replace(p + '.tmp', p)
 
 
 def take(what, wait=900):
@@ -66,7 +89,7 @@ def give():
     global held
     if held == 1:
         try:
-            os.remove(MINE); os.utime(os.path.join(SEEN, re.sub(r'\W', '_', os.environ.get('CLAUDE_CODE_SESSION_ID', '')[:8] or 'pid %d' % os.getpid()) + '.json'))          # worked until now
+            os.remove(MINE); os.utime(os.path.join(SEEN, who() + '.json'))          # worked until now
         except OSError:
             pass
         K.ReleaseMutex(mutex)
