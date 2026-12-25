@@ -16,7 +16,7 @@ The bridge lets an AI agent reach what the ModKit's Python cannot. BRMKBridge++ 
 
 <p align="center"><img alt="Four simulated players grab, drop and throw items while Clawd's window shows the sessions at work" src=".github/img/swarm-live.webp" width="920"></p>
 
-> Work in progress. Unofficial, not affiliated with Fluppisoft or Anthropic.
+> Unofficial, not affiliated with Fluppisoft or Anthropic.
 
 ## Install
 
