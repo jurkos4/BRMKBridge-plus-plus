@@ -221,7 +221,7 @@ NEVER = re.compile((S.CFG['never_share'] + '|' if S.CFG['never_share'] else '') 
 
 @tool
 def release(mod: str, change: str = '', version: str = '', build: bool = False, title: str = '', intro: str = '', install: str = ''):
-    """Version, change list and Discord text of a mod in one go. While working: release('FOBR', change='Fire drips from walls') notes a line, in words for players. build=true: takes BRMK/pak/<mod>_P.pak, compares it with the last released one, and writes releases/<mod>_<version>/ with the pak, CHANGES.md and discord.txt (parts under 2000 characters). version empty = last one + 1. Nothing is posted anywhere. Without change and build: what is noted so far."""
+    """Version, change list and Discord text of a mod in one go. While working: release('MyMod', change='Doors can be locked') notes a line, in words for players. build=true: takes BRMK/pak/<mod>_P.pak, compares it with the last released one, and writes releases/<mod>_<version>/ with the pak, CHANGES.md and discord.txt (parts under 2000 characters). version empty = last one + 1. Nothing is posted anywhere. Without change and build: what is noted so far."""
     f = os.path.join(RELEASES, mod + '.json'); d = load_json(f, {'version': '', 'open': [], 'released': []})
     if NEVER.search(' '.join((change, title, intro, install))):
         return {'ok': False, 'error': 'this holds a private or internal name (%s)' % NEVER.search(' '.join((change, title, intro, install))).group(0)}

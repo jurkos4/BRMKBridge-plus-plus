@@ -2,7 +2,7 @@
 # An action: weight, can(me) = list of targets as plain text ([] = not now), do(me, x) = generator that yields waits and calls me.bug(rule, ...).
 import collections, json, math, os, random, re, time, traceback
 SL, GS, D = unreal.SystemLibrary, unreal.GameplayStatics, unreal.BRMKDev
-STOCK = ['/Game/BrickRigs/Items/FirstAidKit/BP_FirstAidKit.BP_FirstAidKit_C', '/Game/BrickRigs/Items/Deagle/BP_Deagle.BP_Deagle_C']
+STOCK = ['/Game/BrickRigs/Items/FireExtinguisher/BP_FireExtinguisher.BP_FireExtinguisher_C', '/Game/BrickRigs/Items/Deagle/BP_Deagle.BP_Deagle_C']
 OPEN = re.compile(r'Map|Inventory|Slot', re.I); NEVER = re.compile(r'Menu|Kick|Admin|UGC|Server|Host|Settings|Confirm|Unsaved|Upload|Workshop|Quit|Exit|Link', re.I)
 short = lambda c: str(c).split('.')[-1].replace('_C', '') if c else 'nothing'
 path = lambda o: o.get_class().get_path_name() if o else None

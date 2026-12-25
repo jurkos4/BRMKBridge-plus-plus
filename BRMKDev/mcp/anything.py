@@ -231,7 +231,7 @@ def bp_rewrite(bp: str, texts: list, graph: str = 'EventGraph', force: bool = Fa
 
 @tool
 def build_point(name: str, folder: str = '', restore: bool = False):
-    """Undo for a whole build. Before it: build_point('mortar', '/FOBR/Core') copies every asset under that folder as it is on disk. After it, with restore=true: everything that differs goes back at once and is reloaded in the editor (what is there now goes to bp_history first; stop play first). Assets that are new since then are named, never deleted. Without folder or restore: what differs now."""
+    """Undo for a whole build. Before it: build_point('turret', '/MyMod/Core') copies every asset under that folder as it is on disk. After it, with restore=true: everything that differs goes back at once and is reloaded in the editor (what is there now goes to bp_history first; stop play first). Assets that are new since then are named, never deleted. Without folder or restore: what differs now."""
     p = os.path.join(S.HIST, '_points', re.sub(r'\W+', '_', name)); m = os.path.join(p, 'point.json')
     if folder:
         src = os.path.dirname(S.disk(folder.rstrip('/') + '/x')); assert os.path.isdir(src), 'no such folder: ' + folder

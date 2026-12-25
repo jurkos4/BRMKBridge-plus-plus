@@ -1,7 +1,12 @@
-# BRMKBridge++
+<h1 align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/img/logo-dark.png">
+  <img alt="BRMKBridge++" src=".github/img/logo-light.png" width="820">
+</picture>
+</h1>
 
-**A fork of [BRMKBridge](https://kilivanchik.cc/Kilivanchik/BRMKBridge) by Kilivanchik**, for the Brick Rigs ModKit (Unreal Engine 4.27).
-The bridge lets an AI agent reach what the ModKit's Python cannot. BRMKBridge++ keeps all of that and adds a second plugin and 55 tools (30 shown at once, the rest through `help`), so that Claude can also *play* your mod, test it in multiplayer, film it and fix it.
+**A fork of [BRMKBridge](https://kilivanchik.cc/Kilivanchik/BRMKBridge) by Kilivanchik**, for the Brick Rigs ModKit (Unreal Engine 4.27). For any mod: items, vehicles, maps, game modes.
+The bridge lets an AI agent reach what the ModKit's Python cannot. BRMKBridge++ keeps all of that and adds a second plugin and 54 tools (30 shown at once, the rest through `help`), so that Claude can also *play* your mod, test it in multiplayer, film it and fix it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/img/hello-dark.png">
@@ -30,7 +35,54 @@ The installer copies the two plugins, switches them and the editor's Python on, 
   <img alt="Clawd: Player swarm" src=".github/img/swarm-light.png">
 </picture>
 
-`swarm` · 30 kinds of players (hoarder, griefer, quitter, saboteur, laggy, "dead man" ...) in 4 moods. Finds your mod's items by itself, and shortens a bug to the fewest steps that still cause it.
+`swarm` finds your mod's items and usable things by itself, checks general rules after every step (what worked once works again, dropped things fall, host and players agree, nobody gets stuck, no new errors), and shortens a bug to the fewest steps that still cause it.
+
+<details>
+<summary><b>All 30 players and 4 moods</b></summary>
+
+| | Player | What they do |
+|---|---|---|
+| **Everyday** | `player` | a bit of everything |
+| | `hoarder` | takes, stows, drops and picks up items without end |
+| | `gunner` | uses everything that can be manned, and shoots |
+| | `fiddler` | presses all keys, clicks through windows, builds |
+| | `griefer` | shoots, dies, and deletes vehicles with people in them |
+| **Careless** | `masher` | two or three keys at once, again before the first has done its work |
+| | `quitter` | begins something and changes their mind halfway |
+| | `newbie` | uses things in the wrong place and the wrong order |
+| | `afk` | does nothing for long, wherever they are |
+| | `looper` | the same thing up to 50 times: what piles up? |
+| **Troublemakers** | `thief` | wants what somebody else is using, in the same moment |
+| | `shadow` | does what another player does, a moment later |
+| | `blocker` | stands in front of, behind and on top of people |
+| | `traitor` | shoots at whoever is busy |
+| | `saboteur` | makes the thing somebody is using vanish under them |
+| | `spammer` | puts down as many as possible, and then some |
+| **Specialists** | `crew` | stays at one thing and works it properly |
+| | `medic` | works on vehicles while they stand, roll or go |
+| | `pilot` | flies |
+| | `spotter` | lives in windows and marks things |
+| | `builder` | builds in the vehicle editor |
+| | `driver` | drives, takes others along, turns the vehicle over |
+| | `quartermaster` | counts their things, swaps them about, counts again |
+| **Awkward** | `laggy` | 180 ms lag, jitter and lost packets |
+| | `rejoiner` | loses the connection while using something, and comes back |
+| | `latecomer` | joins when things have already happened |
+| | `dead man` | dies halfway through something |
+| | `explorer` | takes their things to odd places |
+| | `turncoat` | changes sides with everything they have |
+| | `inspector` | does little and compares what every player sees |
+
+| Mood | |
+|---|---|
+| `calm` | takes their time |
+| `normal` | |
+| `rushed` | hardly waits, breaks things off more often |
+| `panicking` | never waits, presses everything |
+
+Mix them as you like: `who=["thief", "crew:panicking", "laggy"]`. Your mod can add its own actions and rules.
+
+</details>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/img/players-dark.png">
@@ -127,7 +179,7 @@ The boxes with text are shortened examples of what the tools say.
 
 ## Not finished yet
 
-- `build_point ... restore`, and `real_check` (a look at an installed mod in the real game) are written but not tried out. `real_check` and `watch.py` also need a separate program that is not in here.
+- `build_point ... restore` is written but not tried out. `watch.py` needs a separate program that is not in here.
 - The installer was tried on a copy of a ModKit's settings, not yet on somebody else's computer.
 - `build_mod` needs your own cook script; name it in `BRMKDev/mcp/config.json`.
 - Built for Mod Kit 1.11.7. After a game update the plugins may have to be built again: `BRMKDev/build.ps1`, with the paths in `config.json`.

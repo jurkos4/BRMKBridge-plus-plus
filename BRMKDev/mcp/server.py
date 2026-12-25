@@ -32,8 +32,9 @@ class Picture(dict):
 def ed(body, timeout=120, **v):
     """run code in the editor with ed.py loaded as E and the variables given; the code sets RESULT"""
     head = ('import sys, json, unreal\nif %r not in sys.path: sys.path.insert(0, %r)\nimport importlib, ed as E\n'
+            'import os as _o\nif _o.path.normcase(_o.path.dirname(_o.path.abspath(E.__file__))) != _o.path.normcase(%r) and not E.Run.now:          # another copy of these tools was here before: its results would go to its folder\n    sys.path.remove(%r); sys.path.insert(0, %r); del sys.modules["ed"]; import ed as E\n'
             'import os as _o\n_m = _o.path.getmtime(E.__file__)\nif getattr(E, "_m", None) != _m and not E.Run.now: importlib.reload(E); E._m = _m\n'
-            'A = json.loads(%r)\nD = E.D\n' % (HERE, HERE, json.dumps(v)))
+            'A = json.loads(%r)\nD = E.D\n' % (HERE, HERE, HERE, HERE, HERE, json.dumps(v)))
     if not quiet.held and not free:          # a script of its own: it keeps its turn until it ends
         quiet.take(os.path.basename(sys.argv[0]) or 'script')
     r = SESSION.py(head + body, timeout)
@@ -241,6 +242,7 @@ def run_test(name, code, play, timeout, args):
         quiet.room(3 if play.get('players', 1) == 1 else 4, 'a play session')
     quiet.polite(ue_live.editor_pids(0))
     out = os.path.join(RUN, name + '.json')
+    if os.path.exists(out): os.remove(out)          # never the result of an earlier run
     ed('E.Run(A["n"], A["c"], A["p"], A["t"], A["a"])\nRESULT = True', n=name, c=code, p=play, t=timeout, a=args)
     end = time.time() + timeout + (170 if play else 20)
     while time.time() < end:
@@ -527,5 +529,7 @@ def main():
 
 if __name__ == '__main__':
     sys.modules['server'] = sys.modules['__main__']          # assets.py adds its tools to this very module
-    import assets, more, anything, ops, guard, swarm, real  # noqa: F401
+    import assets, more, anything, ops, guard, swarm  # noqa: F401
+    try: import real  # noqa: F401
+    except ImportError: pass          # only where swktool is
     main()
