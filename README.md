@@ -189,7 +189,7 @@ Comes by itself with every test that fails.
 </picture>
 
 `panel` opens the window, `line` tells Claude the same. The names of your sessions stay on your computer.
-A click on a session shows its newest picture or film, a click on a test what happened in it. When a job of more than a minute is done, Windows tells you, but never over a fullscreen game.
+A click on a session shows its newest picture or film, a click on a test what happened in it. When a job of more than a minute is done, or the ModKit waits for an answer, Windows tells you, but never over a fullscreen game.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/img/memory-dark.png">

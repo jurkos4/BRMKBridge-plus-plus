@@ -381,6 +381,7 @@ def editor_start(wait: int = 170):
         time.sleep(3)
         q = [w for w in windows() if re.search(r'Restore|Crash|^Message$|^Save Content|^Question', w['title'])]
         if q:
+            quiet.needs('The ModKit is asking something: ' + q[0]['title'])
             return {'ok': False, 'error': 'a window is waiting for an answer', 'windows': q}
         try:
             return {'ok': True, 'level': ed('RESULT = unreal.EditorLevelLibrary.get_editor_world().get_name()', timeout=15)}

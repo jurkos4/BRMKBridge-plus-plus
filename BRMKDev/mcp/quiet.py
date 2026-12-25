@@ -71,6 +71,11 @@ def result(test, ok, why, seconds, show):
     L.append({'test': test, 'ok': ok, 'why': why, 'seconds': seconds, 'show': show, 'time': time.time(), 'by': name[0]}); json.dump(L[-20:], open(p + '.tmp', 'w')); os.replace(p + '.tmp', p)
 
 
+def needs(text):
+    """something only the user can answer: the window tells them (panel.py)"""
+    with open(os.path.join(RUN, 'needs.json'), 'w', encoding='utf-8') as f: json.dump({'text': text, 'by': name[0]}, f)
+
+
 def take(what, wait=900):
     """our turn. A Windows mutex: it frees itself when the program that holds it ends or crashes"""
     global held, mutex

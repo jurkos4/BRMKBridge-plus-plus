@@ -130,7 +130,7 @@ def ico():
     p = os.path.join(quiet.RUN, 'clawd.ico'); png = os.path.join(quiet.RUN, 'clawd.png'); icons[0].write(png, format='png'); d = open(png, 'rb').read(); open(p, 'wb').write(b'\0\0\1\0\1\0' + bytes([64, 64, 0, 0, 1, 0, 32, 0]) + len(d).to_bytes(4, 'little') + (22).to_bytes(4, 'little') + d); return p
 
 
-busy = {}
+busy = {}; asked = [time.time()]
 
 
 def watch(L):
@@ -140,6 +140,11 @@ def watch(L):
         elif x['who'] in busy:
             since, what, n = busy.pop(x['who'])
             if time.time() - since > 60: tell('Done: ' + words(what), n or 'Claude session')
+    p = os.path.join(RUN, 'needs.json')
+    if os.path.exists(p) and os.path.getmtime(p) > asked[0]:
+        asked[0] = os.path.getmtime(p)
+        try: q = json.load(open(p, encoding='utf-8')); tell('Claude needs you', q['text'])
+        except (OSError, ValueError, KeyError): asked[0] = 0          # half written: next time
 
 
 # ---- a newer version on GitHub. Only a copy that was downloaded asks (it has version.txt), once a day at most
