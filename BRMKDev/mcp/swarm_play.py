@@ -9,19 +9,7 @@ path = lambda o: o.get_class().get_path_name() if o else None
 is_mod = lambda c: bool(c) and any(c.startswith(m) for m in ARGS['mod'])
 
 
-def trace(w, a, b, skip=()):
-    h = SL.line_trace_single(w, a, b, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, list(skip), unreal.DrawDebugTrace.NONE, True)
-    return V(*h.to_tuple()[4].to_tuple()) if h is not None else None
-
-
-def open_ground(w, p):
-    """a flat place with nothing in the way"""
-    for r in range(1500, 15000, 1500):
-        for k in range(12):
-            q = p + V(r * math.cos(k * .5236), r * math.sin(k * .5236), 0); h = trace(w, q + V(0, 0, 3000), q + V(0, 0, -3000))
-            if h and all(trace(w, h + V(0, 0, 90 + z), h + V(1000 * math.cos(i * .7854), 1000 * math.sin(i * .7854), 90 + z)) is None for i in range(8) for z in (0, 150)) and trace(w, h + V(0, 0, 90), h + V(0, 0, 2000)) is None:
-                return h
-    return p
+from ed import trace, open_ground
 
 
 class Swarm(object):

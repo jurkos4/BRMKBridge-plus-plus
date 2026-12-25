@@ -7,7 +7,7 @@ from server import tool, ed, RUN
 CODE = r'''
 import time
 def test(t):
-    b = t.pawn(0).get_actor_location() + V(700, 0, 0); N = ARGS['n']; out = {}; base = []
+    b = t.open_ground(); t.put(t.on_server(t.pawn(0)), b + V(-700, 0, 90), 0); N = ARGS['n']; out = {}; base = []
     def ms(k):          # the quicker frames: hiccups come from outside
         f = sorted(k)[len(k) // 10:len(k) // 2 + 1]; return 1000 * sum(f) / len(f) if f else 0
     def look(sec):

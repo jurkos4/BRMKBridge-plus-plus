@@ -91,6 +91,21 @@ def simple(v):
     return str(v)
 
 
+def trace(w, a, b, skip=()):
+    h = SL.line_trace_single(w, a, b, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, list(skip), unreal.DrawDebugTrace.NONE, True)
+    return V(*h.to_tuple()[4].to_tuple()) if h is not None else None
+
+
+def open_ground(w, p):
+    """a flat place with nothing in the way"""
+    for r in range(1500, 15000, 1500):
+        for k in range(12):
+            q = p + V(r * math.cos(k * .5236), r * math.sin(k * .5236), 0); h = trace(w, q + V(0, 0, 3000), q + V(0, 0, -3000))
+            if h and all(trace(w, h + V(0, 0, 90 + z), h + V(1000 * math.cos(i * .7854), 1000 * math.sin(i * .7854), 90 + z)) is None for i in range(8) for z in (0, 150)) and trace(w, h + V(0, 0, 90), h + V(0, 0, 2000)) is None:
+                return h
+    return p
+
+
 class T(object):
     """what a test can use"""
     unreal, V, R = unreal, V, R
@@ -172,6 +187,10 @@ class T(object):
             point = point.get_actor_location()
         d = point - eye
         pc.set_control_rotation(R(roll=0, pitch=math.degrees(math.atan2(d.z, math.hypot(d.x, d.y))), yaw=math.degrees(math.atan2(d.y, d.x))))
+
+    def open_ground(self, near=None):
+        """a flat place with nothing in the way; spawn points are random, some face a wall"""
+        return open_ground(self.server, near or self.on_server(self.pawn(0)).get_actor_location())
 
     def put(self, actor, at, yaw=None):
         """server side teleport"""
