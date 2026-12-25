@@ -202,7 +202,7 @@ The boxes with text are shortened examples of what the tools say.
 ## Not finished yet
 
 - `build_point ... restore` is written but not tried out. `watch.py` needs a separate program that is not in here.
-- The installer was tried on a copy of a ModKit's settings, not yet on somebody else's computer.
+- Download, install, tests and undo were tried on one real ModKit, not yet on somebody else's computer.
 - `build_mod` needs your own cook script; name it in `BRMKDev/mcp/config.json`.
 - Built for Mod Kit 1.11.7. After a game update the plugins may have to be built again: `BRMKDev/build.ps1`, with the paths in `config.json`.
 
