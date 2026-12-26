@@ -218,6 +218,7 @@ The boxes with text are shortened examples of what the tools say.
 
 - **Kilivanchik**: [BRMKBridge](https://kilivanchik.cc/Kilivanchik/BRMKBridge), whose full history is kept here, and `ue_live.py` from the [BRMK Claude plugin](https://kilivanchik.cc/Kilivanchik/brmk-claude-plugin) (MIT).
 - **jurkos4**: BRMKBridge++, made with Claude Code.
+- **ebge**: helped with the code.
 - Clawd belongs to Anthropic; here he is a fan drawing made of squares.
 
 BRMKBridge has no licence file yet, so this fork does not add one for it: ask its author before reusing that part.
